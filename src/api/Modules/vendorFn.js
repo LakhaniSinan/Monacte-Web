@@ -1,24 +1,28 @@
 import ENDPOINTS from "../endpoints";
 import api from "../index";
 
-const vendorCreate = (payload) => api(ENDPOINTS.vendorCreate, payload, "post");
-const vendorVerifyOtp = (payload) =>
+const restaurantRegister = (payload) =>
+  api(ENDPOINTS.vendorCreate, payload, "post");
+const restaurantVerifyOtp = (payload) =>
   api(ENDPOINTS.vendorVerifyOtp, payload, "post");
-const vendorLogin = (payload) => api(ENDPOINTS.vendorLogin, payload, "post");
-const vendorResendOtp = (payload) =>
+const restaurantLogin = (payload) =>
+  api(ENDPOINTS.vendorLogin, payload, "post");
+const restaurantResendOtp = (payload) =>
   api(ENDPOINTS.vendorResendOtp, payload, "post");
-const vendorChangePassword = (payload) =>
+const restaurantChangePassword = (payload) =>
   api(ENDPOINTS.vendorChangePassword, payload, "put");
-const vendorUpdateProfile = (payload) =>
-  api(ENDPOINTS.vendorUpdateProfile, payload, "put");
-const vendorProfile = (payload) => api(ENDPOINTS.vendorProfile, payload, "get");
+const restaurantUpdateProfile = (payload) => {
+  return api(ENDPOINTS.vendorUpdateProfile, payload, "put", false);
+};
+const restaurantProfile = () =>
+  api(ENDPOINTS.vendorProfile, "get");
 
 export {
-  vendorCreate,
-  vendorVerifyOtp,
-  vendorLogin,
-  vendorResendOtp,
-  vendorChangePassword,
-  vendorUpdateProfile,
-  vendorProfile,
+  restaurantRegister,
+  restaurantVerifyOtp,
+  restaurantLogin,
+  restaurantResendOtp,
+  restaurantChangePassword,
+  restaurantUpdateProfile,
+  restaurantProfile,
 };

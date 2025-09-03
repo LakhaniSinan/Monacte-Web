@@ -23,6 +23,8 @@ function TextInput({
   showLabel,
   inputBgColor,
   onKeyDown,
+  helperText,
+  error,
   label,
   sx = {}, // 🟢 sx ko default empty object rakha
 }) {
@@ -35,6 +37,8 @@ function TextInput({
         <TextField
           id={id}
           label={label}
+          error={!!error}
+          helperText={helperText}
           type={type === "password" && showPass ? "text" : type}
           variant="outlined"
           size="small"

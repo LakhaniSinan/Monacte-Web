@@ -7,20 +7,42 @@ import {
   MenuItem,
   Avatar,
   Chip,
+  FormControl,
+  InputLabel,
+  Select as MuiSelect,
+  OutlinedInput,
+  FormHelperText,
 } from "@mui/material";
+import Select from "react-select";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Upload, Star } from "lucide-react";
+import { useSnackbar } from "notistack";
 import TextInput from "../../../components/textInput";
 import CustomSelect from "../../../components/customSelect";
 import CustomSwitch from "../../../components/switch";
 import CustomButton from "../../../components/customButton";
-import { flavors } from "../flavors/index";
+import { foodCreate, foodUpdate } from "../../../api/Modules/foodsFn";
+import { foodFlavorList } from "../../../api/Modules/foodsFlavor";
+import { foodCategoryList } from "../../../api/Modules/foodsCategory";
+import { uploadToCloudinary } from "../../../api/Modules/claudinary";
+import {
+  validateField,
+  validateImageFile,
+  VALID_IMAGE_TYPES,
+  MAX_FILE_SIZE,
+} from "../../../utils/validationConstants";
+import useUserStore from "../../../zustand/useUserStore";
 
 const AddEditFood = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { type } = useParams();
+  const { user } = useUserStore();
+  const { enqueueSnackbar } = useSnackbar();
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [flavors, setFlavors] = useState([]);
 
   const [formData, setFormData] = useState({
     name: "",
@@ -30,21 +52,57 @@ const AddEditFood = () => {
     price: "",
     discount: "",
     category: "",
-    flavors: "",
+    flavors: [],
     rating: 0,
     status: "Active",
   });
 
-  const categories = [
-    "Rice",
-    "Fast Food",
-    "Pizza",
-    "Curry",
-    "Dessert",
-    "Beverages",
-    "Appetizers",
-    "Main Course",
-  ];
+  const [errors, setErrors] = useState({});
+
+  // Validation rules
+  const validationRules = {
+    name: { required: true, message: "Food name is required" },
+    description: { required: true, message: "Description is required" },
+    price: {
+      required: true,
+      message: "Price is required",
+      pattern: /^\d+(\.\d{1,2})?$/,
+      patternMessage: "Please enter a valid price",
+    },
+    discount: {
+      required: false,
+      pattern: /^\d+(\.\d{1,2})?$/,
+      patternMessage: "Please enter a valid discount percentage",
+    },
+    category: { required: false, message: "Category is optional" },
+    flavors: { required: false, message: "Flavors are optional" },
+  };
+
+  // Fetch categories and flavors on component mount
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        // Fetch categories
+        const categoryResponse = await foodCategoryList();
+        if (
+          categoryResponse?.status === 200 ||
+          categoryResponse?.status === 201
+        ) {
+          setCategories(categoryResponse.data.data.categories || []);
+        }
+
+        // Fetch flavors
+        const flavorResponse = await foodFlavorList();
+        if (flavorResponse?.status === 200 || flavorResponse?.status === 201) {
+          setFlavors(flavorResponse.data.data.foodFlavors || []);
+        }
+      } catch (error) {
+        console.error("Error fetching data:", error);
+      }
+    };
+
+    fetchData();
+  }, []);
 
   useEffect(() => {
     if (type === "edit" && location.state?.foodData) {
@@ -52,55 +110,122 @@ const AddEditFood = () => {
       setFormData({
         ...incoming,
         flavors: Array.isArray(incoming?.flavors)
-          ? incoming.flavors[0] || ""
-          : incoming?.flavors || "",
+          ? incoming.flavors
+          : incoming?.flavors
+          ? [incoming.flavors]
+          : [],
       });
     }
   }, [type, location.state]);
 
+  // Validation function
+  const validateForm = () => {
+    const newErrors = {};
+    let isValid = true;
+
+    Object.keys(validationRules).forEach((field) => {
+      const rule = validationRules[field];
+      const value = formData[field];
+      const error = validateField(value, rule);
+
+      if (error) {
+        newErrors[field] = error;
+        isValid = false;
+      }
+    });
+
+    setErrors(newErrors);
+    return isValid;
+  };
+
   const handleInputChange = (field) => (event) => {
-    setFormData((prev) => ({ ...prev, [field]: event.target.value }));
+    const value = event.target.value;
+    setFormData((prev) => ({ ...prev, [field]: value }));
+
+    // Clear error when user starts typing
+    if (errors[field]) {
+      setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
   };
 
   const handleSwitchChange = (field) => (event) => {
     setFormData((prev) => ({ ...prev, [field]: event.target.checked }));
   };
 
-  const handleImageUpload = (field) => (event) => {
+  const handleImageUpload = (field) => async (event) => {
     const file = event.target.files[0];
     if (file) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        setFormData((prev) => ({ ...prev, [field]: reader.result }));
-      };
-      reader.readAsDataURL(file);
+      // Validate image file
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        enqueueSnackbar(validationError, { variant: "error" });
+        return;
+      }
+
+      setUploading(true);
+      try {
+        const uploadResult = await uploadToCloudinary(file, "food-images");
+        if (uploadResult.success) {
+          setFormData((prev) => ({ ...prev, [field]: uploadResult.url }));
+          enqueueSnackbar("Image uploaded successfully!", {
+            variant: "success",
+          });
+        } else {
+          enqueueSnackbar("Failed to upload image", { variant: "error" });
+        }
+      } catch (error) {
+        console.error("Upload error:", error);
+        enqueueSnackbar("Error uploading image", { variant: "error" });
+      } finally {
+        setUploading(false);
+      }
     }
   };
 
   const handleSubmit = async () => {
+    // Validate form first
+    if (!validateForm()) {
+      enqueueSnackbar("Please fix the validation errors", { variant: "error" });
+      return;
+    }
+
     setLoading(true);
     try {
-      if (
-        !formData.name ||
-        !formData.description ||
-        !formData.price ||
-        !formData.category ||
-        !formData.flavors
-      ) {
-        alert(
-          "Please fill in all required fields including flavor"
-        );
-        setLoading(false);
-        return;
+      const payload = {
+        name: formData.name,
+        description: formData.description,
+        image: formData.image,
+        price: parseFloat(formData.price),
+        category: formData.category || null,
+        foodFlavors: formData.flavors || [],
+        discount: parseFloat(formData.discount) || 0,
+        isAvailable: formData.status === "Active",
+      };
+
+      let response;
+      if (type === "add") {
+        response = await foodCreate(payload);
+      } else {
+        response = await foodUpdate({
+          ...payload,
+          id: location.state?.foodData?.id,
+        });
       }
 
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      console.log("Form Data:", formData);
-      alert(`Food item ${type === "add" ? "added" : "updated"} successfully!`);
-      navigate("/foods");
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar(
+          `Food item ${type === "add" ? "added" : "updated"} successfully!`,
+          { variant: "success" }
+        );
+        navigate("/foods");
+      } else {
+        enqueueSnackbar(response?.data?.message || "Operation failed", {
+          variant: "error",
+        });
+      }
     } catch (error) {
       console.error("Error:", error);
-      alert("Something went wrong!");
+      enqueueSnackbar("Something went wrong!", { variant: "error" });
     } finally {
       setLoading(false);
     }
@@ -148,6 +273,8 @@ const AddEditFood = () => {
                   value={formData.name}
                   onChange={handleInputChange("name")}
                   fullWidth
+                  error={!!errors.name}
+                  helperText={errors.name}
                 />
               </Grid>
               <Grid item size={{ xs: 12 }}>
@@ -159,6 +286,8 @@ const AddEditFood = () => {
                   multiline
                   rows={3}
                   fullWidth
+                  error={!!errors.description}
+                  helperText={errors.description}
                 />
               </Grid>
             </Grid>
@@ -185,6 +314,8 @@ const AddEditFood = () => {
                   value={formData.price}
                   onChange={handleInputChange("price")}
                   fullWidth
+                  error={!!errors.price}
+                  helperText={errors.price}
                 />
               </Grid>
               <Grid item size={{ xs: 12, sm: 6 }}>
@@ -195,6 +326,8 @@ const AddEditFood = () => {
                   value={formData.discount}
                   onChange={handleInputChange("discount")}
                   fullWidth
+                  error={!!errors.discount}
+                  helperText={errors.discount}
                 />
               </Grid>
               <Grid item size={{ xs: 12, sm: 6 }}>
@@ -204,20 +337,24 @@ const AddEditFood = () => {
                   textAlign={"left"}
                   color={"#000"}
                 >
-                  Select Category *
+                  Select Category (Optional)
                 </Typography>
                 <CustomSelect
-                  placeholder="Select Category *"
+                  placeholder="Select Category (Optional)"
                   value={formData.category}
                   onChange={handleInputChange("category")}
                   fullWidth
+                  error={!!errors.category}
                 >
                   {categories.map((category) => (
-                    <MenuItem key={category} value={category}>
-                      {category}
+                    <MenuItem key={category._id} value={category._id}>
+                      {category.name}
                     </MenuItem>
                   ))}
                 </CustomSelect>
+                {errors.category && (
+                  <FormHelperText error>{errors.category}</FormHelperText>
+                )}
               </Grid>
               <Grid item size={{ xs: 12, sm: 6 }}>
                 <Typography
@@ -226,34 +363,39 @@ const AddEditFood = () => {
                   textAlign={"left"}
                   color={"#000"}
                 >
-                  Select Flavor *
+                  Select Flavors (Optional - Multiple Selection)
                 </Typography>
-                <CustomSelect
-                  placeholder="Select flavor *"
-                  value={formData.flavors}
-                  onChange={(e) => {
+                <Select
+                  isMulti
+                  name="flavors"
+                  options={flavors.map((flavor) => ({
+                    value: flavor._id,
+                    label: flavor.name,
+                  }))}
+                  value={formData.flavors.map((flavorId) => {
+                    const flavor = flavors.find((f) => f._id === flavorId);
+                    return flavor ? {
+                      value: flavor._id,
+                      label: flavor.name,
+                    } : null;
+                  }).filter(Boolean)}
+                  onChange={(selectedOptions) => {
+                    const selectedValues = selectedOptions ? selectedOptions.map(option => option.value) : [];
                     setFormData((prev) => ({
                       ...prev,
-                      flavors: e.target.value,
+                      flavors: selectedValues,
                     }));
+                    if (errors.flavors) {
+                      setErrors((prev) => ({ ...prev, flavors: "" }));
+                    }
                   }}
-                  fullWidth
-                >
-                  {flavors
-                    .filter((flavor) => flavor.isActive)
-                    .map((flavor) => (
-                      <MenuItem key={flavor.id} value={flavor.id}>
-                        <Box>
-                          <Typography variant="body2" fontWeight="500">
-                            {flavor.name}
-                          </Typography>
-                          <Typography variant="caption" color="text.secondary">
-                            {flavor.category} - {flavor.description}
-                          </Typography>
-                        </Box>
-                      </MenuItem>
-                    ))}
-                </CustomSelect>
+                  placeholder="Select flavors..."
+                />
+                {errors.flavors && (
+                  <FormHelperText error sx={{ mt: 1, ml: 2 }}>
+                    {errors.flavors}
+                  </FormHelperText>
+                )}
               </Grid>
               <Grid item size={{ xs: 12, sm: 6 }}>
                 <Typography
@@ -307,7 +449,9 @@ const AddEditFood = () => {
                   }}
                   onClick={() => document.getElementById("food-image").click()}
                 >
-                  {formData.image ? (
+                  {uploading ? (
+                    <Typography color="text.secondary">Uploading...</Typography>
+                  ) : formData.image ? (
                     <Avatar
                       src={formData.image}
                       sx={{ width: 100, height: 100, mx: "auto" }}
@@ -348,7 +492,9 @@ const AddEditFood = () => {
                   }}
                   onClick={() => document.getElementById("cover-image").click()}
                 >
-                  {formData.coverImage ? (
+                  {uploading ? (
+                    <Typography color="text.secondary">Uploading...</Typography>
+                  ) : formData.coverImage ? (
                     <Avatar
                       src={formData.coverImage}
                       sx={{ width: 100, height: 100, mx: "auto" }}
@@ -407,23 +553,23 @@ const AddEditFood = () => {
                 <Typography color="text.secondary" mb={1}>
                   {formData.description || "Food description here..."}
                 </Typography>
-                {formData?.flavors && (
+                {formData?.flavors && formData.flavors.length > 0 && (
                   <Box sx={{ mb: 1 }}>
                     <Typography variant="body2" fontWeight="500" mb={0.5}>
                       Flavors:
                     </Typography>
                     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                      {(() => {
-                        const selected = flavors.find((f) => f.id === formData.flavors);
+                      {formData.flavors.map((flavorId) => {
+                        const selected = flavors.find((f) => f._id === flavorId);
                         return (
                           <Chip
-                            key={formData.flavors}
-                            label={selected?.name || formData.flavors}
+                            key={flavorId}
+                            label={selected?.name || flavorId}
                             size="small"
                             sx={{ bgcolor: "#e3f2fd", fontSize: "10px" }}
                           />
                         );
-                      })()}
+                      })}
                     </Box>
                   </Box>
                 )}
@@ -458,7 +604,7 @@ const AddEditFood = () => {
           btnLabel={type === "add" ? "Add Food" : "Update Food"}
           handlePressBtn={handleSubmit}
           variant="authbutton"
-          loading={loading}
+          loading={loading || uploading}
           width="150px"
         />
       </Box>

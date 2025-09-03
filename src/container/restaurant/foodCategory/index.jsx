@@ -3,57 +3,26 @@ import DynamicTable from "../../../components/dynamicTable";
 import AddEditFoodCategoryDialog from "./addEditFoodCategory";
 import { useState, useEffect } from "react";
 import { Search, Filter, Plus } from "lucide-react";
+import { useSnackbar } from "notistack";
 import CustomSelect from "../../../components/customSelect";
 import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
-import biryani from "../../../assets/biryani.jpg";
-import pizza from "../../../assets/pizza.jpg";
-import burger from "../../../assets/burgur.jpg";
-import tikka from "../../../assets/tikka.jpg";
-
-// Food category data structure
-export const foodCategories = [
-  {
-    id: 1,
-    image: biryani,
-    name: "Biryani",
-    status: "Active",
-    description: "Delicious rice and meat dish loved by all",
-  },
-  {
-    id: 2,
-    image: pizza,
-    name: "Pizza",
-    status: "Active",
-    description: "Cheesy Italian delight with multiple toppings",
-  },
-  {
-    id: 3,
-    image: burger,
-    name: "Burger",
-    status: "Inactive",
-    description: "Classic fast food with juicy patty",
-  },
-  {
-    id: 4,
-    image: tikka,
-    name: "Karahi",
-    status: "Active",
-    description: "Traditional spicy chicken karahi",
-  },
-  {
-    id: 5,
-    image: tikka,
-    name: "Pasta",
-    status: "Active",
-    description: "Creamy Italian pasta with sauce",
-  },
-];
+import useDebounce from "../../../utils/useDebounce";
+import {
+  foodCategoryCreate,
+  foodCategoryUpdate,
+  foodCategoryDelete,
+  foodCategoryList,
+  foodCategoryStatusChange,
+} from "../../../api/Modules/foodsCategory";
 
 const CategoryManagement = () => {
+  const { enqueueSnackbar } = useSnackbar();
+
   // State for category data
-  const [categoryData, setCategoryData] = useState(foodCategories);
-  const [filteredData, setFilteredData] = useState(foodCategories);
+  const [categoryData, setCategoryData] = useState([]);
+  const [filteredData, setFilteredData] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   // State for add/edit dialog
   const [addEditDialogOpen, setAddEditDialogOpen] = useState(false);
@@ -64,24 +33,42 @@ const CategoryManagement = () => {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
 
-  // Filter and search logic
+  // Debounced search query
+  const debouncedSearchQuery = useDebounce(searchQuery, 500);
+
+  // Fetch categories from API
+  const fetchCategories = async (searchName = "", status = "") => {
+    setIsLoading(true);
+    try {
+      const response = await foodCategoryList(status, searchName);
+      if (response?.status === 200 || response?.status === 201) {
+        setCategoryData(response.data.data.categories || []);
+        setFilteredData(response.data.data.categories || []);
+      } else {
+        enqueueSnackbar(
+          response?.data?.message || "Failed to fetch categories",
+          {
+            variant: "error",
+          }
+        );
+      }
+    } catch (error) {
+      console.error("Error fetching categories:", error);
+      enqueueSnackbar("Error fetching categories", { variant: "error" });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Initial load and search effect
   useEffect(() => {
-    let filtered = categoryData;
+    fetchCategories(debouncedSearchQuery, statusFilter);
+  }, [debouncedSearchQuery, statusFilter]);
 
-    if (searchQuery) {
-      filtered = filtered.filter(
-        (cat) =>
-          cat.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          cat.description.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-
-    if (statusFilter) {
-      filtered = filtered.filter((cat) => cat.status === statusFilter);
-    }
-
-    setFilteredData(filtered);
-  }, [categoryData, searchQuery, statusFilter]);
+  // Set filtered data directly from API response
+  useEffect(() => {
+    setFilteredData(categoryData);
+  }, [categoryData]);
 
   // Handlers
   const handleSearch = (e) => setSearchQuery(e.target.value);
@@ -99,35 +86,78 @@ const CategoryManagement = () => {
     setAddEditDialogOpen(true);
   };
 
-  const handleDelete = (cat) => {
+  const handleDelete = async (cat) => {
     if (
-      window.confirm(`Are you sure you want to delete ${cat.name} category?`)
+      window.confirm(
+        `Are you sure you want to delete ${cat.foodInfo.name} category?`
+      )
     ) {
-      setCategoryData((prev) => prev.filter((c) => c.id !== cat.id));
+      try {
+        const response = await foodCategoryDelete(cat._id);
+        if (response?.status === 200 || response?.status === 201) {
+          enqueueSnackbar("Category deleted successfully", {
+            variant: "success",
+          });
+          fetchCategories(debouncedSearchQuery, statusFilter);
+        } else {
+          enqueueSnackbar(
+            response?.data?.message || "Failed to delete category",
+            {
+              variant: "error",
+            }
+          );
+        }
+      } catch (error) {
+        console.error("Error deleting category:", error);
+      }
     }
   };
 
-  const handleStatusChange = (catId, newStatus) => {
-    setCategoryData((prev) =>
-      prev.map((cat) =>
-        cat.id === catId ? { ...cat, status: newStatus } : cat
-      )
-    );
+  const handleStatusChange = async (category, newStatus) => {
+    try {
+      const response = await foodCategoryStatusChange(category._id, {
+        status: newStatus,
+      });
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar("Status updated successfully", { variant: "success" });
+        fetchCategories(debouncedSearchQuery, statusFilter);
+      } else {
+        enqueueSnackbar(response?.data?.message || "Failed to update status", {
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("Error updating status:", error);
+    }
   };
 
-  const handleSaveCategory = (catDataToSave) => {
-    if (isEditMode) {
-      setCategoryData((prev) =>
-        prev.map((cat) =>
-          cat.id === catDataToSave.id ? { ...cat, ...catDataToSave } : cat
-        )
-      );
-    } else {
-      const newCat = {
-        ...catDataToSave,
-        id: Math.max(...categoryData.map((c) => c.id)) + 1,
-      };
-      setCategoryData((prev) => [...prev, newCat]);
+  const handleSaveCategory = async (catDataToSave) => {
+    setIsLoading(true);
+    try {
+      let response;
+      if (isEditMode) {
+        response = await foodCategoryUpdate(catDataToSave._id, catDataToSave);
+      } else {
+        response = await foodCategoryCreate(catDataToSave);
+      }
+
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar(
+          isEditMode
+            ? "Category updated successfully"
+            : "Category created successfully",
+          { variant: "success" }
+        );
+        fetchCategories(debouncedSearchQuery, statusFilter);
+        return true;
+      } else {
+        enqueueSnackbar(response?.data?.message, { variant: "error" });
+        return false;
+      }
+    } catch (error) {
+      console.error("Error saving category:", error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -208,7 +238,7 @@ const CategoryManagement = () => {
           tableData={filteredData}
           displayRows={displayRows}
           showPagination={true}
-          isLoading={false}
+          isLoading={isLoading}
           onEdit={handleEdit}
           onDelete={handleDelete}
           showDelete={true}

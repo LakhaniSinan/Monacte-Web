@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Box,
   Card,
@@ -6,8 +6,6 @@ import {
   Typography,
   Grid,
   Avatar,
-  Alert,
-  Snackbar,
 } from "@mui/material";
 import {
   Store as StoreIcon,
@@ -20,31 +18,82 @@ import {
 } from "@mui/icons-material";
 import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
+import {
+  restaurantProfile,
+  restaurantUpdateProfile,
+} from "../../../api/Modules/vendorFn";
+import useUserStore from "../../../zustand/useUserStore";
+import { enqueueSnackbar } from "notistack";
+import { useCloudinaryUpload } from "../../../utils/cloudinaryUtils";
 
 const VendorSettings = () => {
   const [vendorData, setVendorData] = useState({
-    storeName: "",
-    storeDescription: "",
-    contactNumber: "",
+    restaurantName: "",
+    firstName: "",
+    lastName: "",
     email: "",
+    phone: "",
     address: "",
-    city: "",
-    state: "",
-    zipCode: "",
+    lat: "",
+    lng: "",
+    image: "",
+    foodLicense: "",
+  });
+  const { user } = useUserStore();
+  console.log(user, "User");
+
+  const [loading, setLoading] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  // Use Cloudinary upload hook
+  const cloudinaryUpload = useCloudinaryUpload({
+    folder: "vendor-settings",
+    autoUpload: true,
+    showNotifications: true,
   });
 
-  const [logo, setLogo] = useState(null);
-  const [documents, setDocuments] = useState({
-    businessLicense: null,
-    foodLicense: null,
-    taxCertificate: null,
-  });
-  const [loading, setLoading] = useState(false);
-  const [snackbar, setSnackbar] = useState({
-    open: false,
-    message: "",
-    severity: "success",
-  });
+  useEffect(() => {
+    fetchRestaurantProfile();
+  }, []);
+
+  const fetchRestaurantProfile = async () => {
+    try {
+      setProfileLoading(true);
+      const response = await restaurantProfile();
+      if (response?.status === 200 || response?.status === 201) {
+        setVendorData({
+          restaurantName: response.data.data.restaurantName || "",
+          firstName: response.data.data.firstName || "",
+          lastName: response.data.data.lastName || "",
+          email: response.data.data.email || "",
+          phone: response.data.data.phone || "",
+          address: response.data.data.address || "",
+          lat: response.data.data.lat || "",
+          lng: response.data.data.lng || "",
+          image: response.data.data.image || "",
+          foodLicense: response.data.data.foodLicense || "",
+        });
+        
+        // Set existing image URLs
+        cloudinaryUpload.setInitialUrls({
+          logo: response.data.data.image || "",
+          foodLicense: response.data.data.foodLicense || "",
+          businessLicense: response.data.data.businessLicense || "",
+        });
+        enqueueSnackbar(response?.data?.message, {
+          variant: "success",
+        });
+      } else {
+        enqueueSnackbar(response?.data?.message, {
+          variant: "warning",
+        });
+      }
+    } catch (error) {
+      console.error("Error fetching profile:", error);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
 
   const handleInputChange = (field, value) => {
     setVendorData((prev) => ({
@@ -53,116 +102,150 @@ const VendorSettings = () => {
     }));
   };
 
-  const handleLogoUpload = (event) => {
-    const file = event.target.files[0];
-    if (file) {
-      setLogo(file);
-    }
+  const handleFileUpload = async (event, type) => {
+    await cloudinaryUpload.handleFileChange(event, type, type);
   };
 
-  const handleDocumentUpload = (documentType, event) => {
-    const file = event.target.files[0];
-    if (file) {
-      setDocuments((prev) => ({
-        ...prev,
-        [documentType]: file,
-      }));
+  const removeImage = (type) => {
+    cloudinaryUpload.removeFile(type);
+    setVendorData(prev => ({ ...prev, [type]: "" }));
+  };
+
+  const triggerFileInput = (inputId) => {
+    const input = document.getElementById(inputId);
+    if (input) {
+      input.click();
     }
   };
 
   const handleSave = async () => {
     setLoading(true);
     try {
-      // Yahan API call hogi to save vendor data
-      console.log("Vendor Data:", vendorData);
-      console.log("Logo:", logo);
-      console.log("Documents:", documents);
+      // Prepare payload with updated image URLs
+      const payload = {
+        ...vendorData,
+        image: cloudinaryUpload.urls.logo || vendorData.image,
+        foodLicense: cloudinaryUpload.urls.foodLicense || vendorData.foodLicense,
+        businessLicense: cloudinaryUpload.urls.businessLicense || vendorData.businessLicense,
+      };
 
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      console.log("Saving profile with payload:", payload);
+      const response = await restaurantUpdateProfile(payload);
 
-      setSnackbar({
-        open: true,
-        message: "Vendor settings successfully update ho gaye!",
-        severity: "success",
-      });
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar(response?.data?.message, {
+          variant: "success",
+        });
+        // Refresh profile data
+        await fetchRestaurantProfile();
+      } else {
+        enqueueSnackbar(response?.data?.message, {
+          variant: "warning",
+        });
+      }
     } catch (error) {
-      setSnackbar({
-        open: true,
-        message: "Error occurred while updating settings",
-        severity: "error",
+      console.error("Error updating profile:", error);
+      const errorMessage = error?.response?.data?.message;
+      enqueueSnackbar(errorMessage, {
+        variant: "error",
       });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
     <Box sx={{ p: 3, maxWidth: 1200, mx: "auto" }}>
-      <Typography
-        variant="h4"
-        sx={{ mb: 3, fontWeight: "bold", color: "primary.maintwo" }}
-      >
+      <Typography variant="h4" sx={{ mb: 3 }}>
         Vendor Settings
       </Typography>
-      <Typography variant="body1" sx={{ mb: 4, color: "#666" }}>
+      <Typography variant="body1" sx={{ mb: 4 }}>
         Update your restaurant details and complete your profile
       </Typography>
 
       {/* Store Information */}
-      <Card sx={{ mb: 3, boxShadow: "0 2px 8px rgba(0,0,0,0.1)" }}>
+      <Card sx={{ mb: 3 }}>
         <CardContent>
           <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-            <StoreIcon sx={{ mr: 2, color: "primary.maintwo" }} />
-            <Typography variant="h6" fontWeight="bold">
-              Store Information
-            </Typography>
+            <StoreIcon sx={{ mr: 2 }} />
+            <Typography variant="h6">Store Information</Typography>
           </Box>
 
           <Grid container spacing={3}>
             <Grid item size={{ xs: 12, md: 6 }}>
               <Box sx={{ textAlign: "center" }}>
+                <Box sx={{ position: "relative", display: "inline-block" }}>
                 <Avatar
-                  src={logo ? URL.createObjectURL(logo) : ""}
+                    src={cloudinaryUpload.urls.logo || cloudinaryUpload.previews.logo}
                   sx={{ width: 120, height: 120, mx: "auto", mb: 2 }}
                 >
                   <StoreIcon sx={{ fontSize: 60 }} />
                 </Avatar>
+                  {cloudinaryUpload.urls.logo && (
+                    <Box
+                      sx={{
+                        position: "absolute",
+                        top: 0,
+                        right: 0,
+                        backgroundColor: "red",
+                        borderRadius: "50%",
+                        width: 24,
+                        height: 24,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer",
+                        color: "white",
+                        fontSize: "14px",
+                      }}
+                      onClick={() => removeImage("logo")}
+                    >
+                      ×
+                    </Box>
+                  )}
+                </Box>
                 <input
                   accept="image/*"
                   style={{ display: "none" }}
                   id="logo-upload"
                   type="file"
-                  onChange={handleLogoUpload}
+                  onChange={(e) => handleFileUpload(e, "logo")}
+                  disabled={cloudinaryUpload.uploading.logo}
                 />
-                <label htmlFor="logo-upload">
-                  <CustomButton
-                    btnLabel="Upload Logo"
-                    variant="authbutton"
-                    startIcon={<UploadIcon />}
-                    component="span"
-                  />
-                </label>
+                <CustomButton
+                  btnLabel={cloudinaryUpload.uploading.logo ? "Uploading..." : "Upload Logo"}
+                  variant="authbutton"
+                  startIcon={<UploadIcon />}
+                  disabled={cloudinaryUpload.uploading.logo}
+                  handlePressBtn={() => triggerFileInput("logo-upload")}
+                />
               </Box>
             </Grid>
 
             <Grid item size={{ xs: 12, md: 6 }}>
               <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
                 <TextInput
-                  showLabel="Store Name"
+                  showLabel="Restaurant Name"
                   placeholder="Your Restaurant Name"
-                  value={vendorData.storeName}
+                  value={vendorData.restaurantName}
                   onChange={(e) =>
-                    handleInputChange("storeName", e.target.value)
+                    handleInputChange("restaurantName", e.target.value)
                   }
                 />
                 <TextInput
-                  showLabel="Store Description"
-                  placeholder="Your Restaurant Description"
-                  multiline
-                  rows={3}
-                  value={vendorData.storeDescription}
+                  showLabel="First Name"
+                  placeholder="Your First Name"
+                  value={vendorData.firstName}
                   onChange={(e) =>
-                    handleInputChange("storeDescription", e.target.value)
+                    handleInputChange("firstName", e.target.value)
+                  }
+                />
+                <TextInput
+                  showLabel="Last Name"
+                  placeholder="Your Last Name"
+                  value={vendorData.lastName}
+                  onChange={(e) =>
+                    handleInputChange("lastName", e.target.value)
                   }
                 />
               </Box>
@@ -172,25 +255,21 @@ const VendorSettings = () => {
       </Card>
 
       {/* Contact Information */}
-      <Card sx={{ mb: 3, boxShadow: "0 2px 8px rgba(0,0,0,0.1)" }}>
+      <Card sx={{ mb: 3 }}>
         <CardContent>
           <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-            <PhoneIcon sx={{ mr: 2, color: "primary.maintwo" }} />
-            <Typography variant="h6" fontWeight="bold">
-              Contact Information
-            </Typography>
+            <PhoneIcon sx={{ mr: 2 }} />
+            <Typography variant="h6">Contact Information</Typography>
           </Box>
 
           <Grid container spacing={3}>
             <Grid item size={{ xs: 12, md: 6 }}>
               <TextInput
-                showLabel="Contact Number"
+                showLabel="Phone Number"
                 placeholder="Your Phone Number"
                 InputStartIcon={<PhoneIcon />}
-                value={vendorData.contactNumber}
-                onChange={(e) =>
-                  handleInputChange("contactNumber", e.target.value)
-                }
+                value={vendorData.phone}
+                onChange={(e) => handleInputChange("phone", e.target.value)}
               />
             </Grid>
             <Grid item size={{ xs: 12, md: 6 }}>
@@ -214,28 +293,20 @@ const VendorSettings = () => {
                 onChange={(e) => handleInputChange("address", e.target.value)}
               />
             </Grid>
-            <Grid item size={{ xs: 12, md: 4 }}>
+            <Grid item size={{ xs: 12, md: 6 }}>
               <TextInput
-                showLabel="City"
-                placeholder="Your City"
-                value={vendorData.city}
-                onChange={(e) => handleInputChange("city", e.target.value)}
+                showLabel="Latitude"
+                placeholder="Latitude"
+                value={vendorData.lat}
+                onChange={(e) => handleInputChange("lat", e.target.value)}
               />
             </Grid>
-            <Grid item size={{ xs: 12, md: 4 }}>
+            <Grid item size={{ xs: 12, md: 6 }}>
               <TextInput
-                showLabel="State"
-                placeholder="Your State"
-                value={vendorData.state}
-                onChange={(e) => handleInputChange("state", e.target.value)}
-              />
-            </Grid>
-            <Grid item size={{ xs: 12, md: 4 }}>
-              <TextInput
-                showLabel="Zip Code"
-                placeholder="Your Zip Code"
-                value={vendorData.zipCode}
-                onChange={(e) => handleInputChange("zipCode", e.target.value)}
+                showLabel="Longitude"
+                placeholder="Longitude"
+                value={vendorData.lng}
+                onChange={(e) => handleInputChange("lng", e.target.value)}
               />
             </Grid>
           </Grid>
@@ -243,68 +314,63 @@ const VendorSettings = () => {
       </Card>
 
       {/* Document Upload */}
-      <Card sx={{ mb: 3, boxShadow: "0 2px 8px rgba(0,0,0,0.1)" }}>
+      <Card sx={{ mb: 3 }}>
         <CardContent>
           <Box sx={{ display: "flex", alignItems: "center", mb: 3 }}>
-            <DocumentIcon sx={{ mr: 2, color: "primary.maintwo" }} />
-            <Typography variant="h6" fontWeight="bold">
-              Required Documents
-            </Typography>
+            <DocumentIcon sx={{ mr: 2 }} />
+            <Typography variant="h6">Required Documents</Typography>
           </Box>
 
           <Grid container spacing={3}>
-            <Grid item size={{ xs: 12, md: 4 }}>
+            <Grid item size={{ xs: 12, md: 6 }}>
               <Box
                 sx={{
                   textAlign: "center",
                   p: 2,
                   border: "2px dashed #ddd",
                   borderRadius: 2,
+                  position: "relative",
                 }}
               >
-                <BusinessIcon
-                  sx={{ fontSize: 40, color: "primary.maintwo", mb: 1 }}
-                />
-                <Typography variant="body2" sx={{ mb: 2 }}>
-                  Business License
-                </Typography>
-                <input
-                  accept=".pdf,.jpg,.jpeg,.png"
-                  style={{ display: "none" }}
-                  id="business-license"
-                  type="file"
-                  onChange={(e) => handleDocumentUpload("businessLicense", e)}
-                />
-                <label htmlFor="business-license">
-                  <CustomButton
-                    btnLabel={documents.businessLicense ? "Uploaded" : "Upload"}
-                    btnBgColor={
-                      documents.businessLicense ? "#4CAF50" : "primary.maintwo"
-                    }
-                    startIcon={<UploadIcon />}
-                    component="span"
-                  />
-                </label>
-                {documents.businessLicense && (
-                  <Typography variant="caption" display="block" sx={{ mt: 1 }}>
-                    {documents.businessLicense.name}
-                  </Typography>
+                {cloudinaryUpload.urls.foodLicense && (
+                  <Box
+                    sx={{
+                      position: "absolute",
+                      top: 5,
+                      right: 5,
+                      backgroundColor: "red",
+                      borderRadius: "50%",
+                      width: 24,
+                      height: 24,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      color: "white",
+                      fontSize: "14px",
+                      zIndex: 1,
+                    }}
+                    onClick={() => removeImage("foodLicense")}
+                  >
+                    ×
+                  </Box>
                 )}
-              </Box>
-            </Grid>
-
-            <Grid item size={{ xs: 12, md: 4 }}>
-              <Box
-                sx={{
-                  textAlign: "center",
-                  p: 2,
-                  border: "2px dashed #ddd",
-                  borderRadius: 2,
-                }}
-              >
-                <DocumentIcon
-                  sx={{ fontSize: 40, color: "primary.maintwo", mb: 1 }}
-                />
+                {cloudinaryUpload.urls.foodLicense ? (
+                  <Box sx={{ mb: 2 }}>
+                    <img
+                      src={cloudinaryUpload.urls.foodLicense}
+                      alt="Food License"
+                      style={{
+                        width: "100%",
+                        maxHeight: "150px",
+                        objectFit: "cover",
+                        borderRadius: "8px",
+                      }}
+                    />
+                  </Box>
+                ) : (
+                  <DocumentIcon sx={{ fontSize: 40, mb: 1 }} />
+                )}
                 <Typography variant="body2" sx={{ mb: 2 }}>
                   Food License
                 </Typography>
@@ -313,63 +379,88 @@ const VendorSettings = () => {
                   style={{ display: "none" }}
                   id="food-license"
                   type="file"
-                  onChange={(e) => handleDocumentUpload("foodLicense", e)}
+                  onChange={(e) => handleFileUpload(e, "foodLicense")}
+                  disabled={cloudinaryUpload.uploading.foodLicense}
                 />
-                <label htmlFor="food-license">
-                  <CustomButton
-                    btnLabel={documents.foodLicense ? "Uploaded" : "Upload"}
-                    btnBgColor={
-                      documents.foodLicense ? "#4CAF50" : "primary.maintwo"
-                    }
-                    startIcon={<UploadIcon />}
-                    component="span"
-                  />
-                </label>
-                {documents.foodLicense && (
-                  <Typography variant="caption" display="block" sx={{ mt: 1 }}>
-                    {documents.foodLicense.name}
-                  </Typography>
-                )}
+                <CustomButton
+                  btnLabel={cloudinaryUpload.uploading.foodLicense ? "Uploading..." : "Upload"}
+                  btnBgColor={cloudinaryUpload.urls.foodLicense ? "#4CAF50" : undefined}
+                  startIcon={<UploadIcon />}
+                  disabled={cloudinaryUpload.uploading.foodLicense}
+                  handlePressBtn={() => triggerFileInput("food-license")}
+                />
               </Box>
             </Grid>
 
-            {/* <Grid item size={{ xs: 12, md: 4 }}>
+            <Grid item size={{ xs: 12, md: 6 }}>
               <Box
                 sx={{
                   textAlign: "center",
                   p: 2,
                   border: "2px dashed #ddd",
                   borderRadius: 2,
+                  position: "relative",
                 }}
               >
-                <DocumentIcon sx={{ fontSize: 40, color: "primary.maintwo", mb: 1 }} />
+                {cloudinaryUpload.urls.businessLicense && (
+                  <Box
+                    sx={{
+                      position: "absolute",
+                      top: 5,
+                      right: 5,
+                      backgroundColor: "red",
+                      borderRadius: "50%",
+                      width: 24,
+                      height: 24,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      color: "white",
+                      fontSize: "14px",
+                      zIndex: 1,
+                    }}
+                    onClick={() => removeImage("businessLicense")}
+                  >
+                    ×
+                  </Box>
+                )}
+                {cloudinaryUpload.urls.businessLicense ? (
+                  <Box sx={{ mb: 2 }}>
+                    <img
+                      src={cloudinaryUpload.urls.businessLicense}
+                      alt="Business License"
+                      style={{
+                        width: "100%",
+                        maxHeight: "150px",
+                        objectFit: "cover",
+                        borderRadius: "8px",
+                      }}
+                    />
+                  </Box>
+                ) : (
+                  <BusinessIcon sx={{ fontSize: 40, mb: 1 }} />
+                )}
                 <Typography variant="body2" sx={{ mb: 2 }}>
-                  Tax Certificate
+                  Business License
                 </Typography>
                 <input
                   accept=".pdf,.jpg,.jpeg,.png"
                   style={{ display: "none" }}
-                  id="tax-certificate"
+                  id="business-license"
                   type="file"
-                  onChange={(e) => handleDocumentUpload("taxCertificate", e)}
+                  onChange={(e) => handleFileUpload(e, "businessLicense")}
+                  disabled={cloudinaryUpload.uploading.businessLicense}
                 />
-                <label htmlFor="tax-certificate">
-                  <CustomButton
-                    btnLabel={documents.taxCertificate ? "Uploaded" : "Upload"}
-                    btnBgColor={
-                      documents.taxCertificate ? "#4CAF50" : "primary.maintwo"
-                    }
-                    startIcon={<UploadIcon />}
-                    component="span"
-                  />
-                </label>
-                {documents.taxCertificate && (
-                  <Typography variant="caption" display="block" sx={{ mt: 1 }}>
-                    {documents.taxCertificate.name}
-                  </Typography>
-                )}
+                <CustomButton
+                  btnLabel={cloudinaryUpload.uploading.businessLicense ? "Uploading..." : "Upload"}
+                  btnBgColor={cloudinaryUpload.urls.businessLicense ? "#4CAF50" : undefined}
+                  startIcon={<UploadIcon />}
+                  disabled={cloudinaryUpload.uploading.businessLicense}
+                  handlePressBtn={() => triggerFileInput("business-license")}
+                />
               </Box>
-            </Grid> */}
+            </Grid>
           </Grid>
         </CardContent>
       </Card>
@@ -385,21 +476,6 @@ const VendorSettings = () => {
           handlePressBtn={handleSave}
         />
       </Box>
-
-      {/* Snackbar for notifications */}
-      <Snackbar
-        open={snackbar.open}
-        autoHideDuration={6000}
-        onClose={() => setSnackbar({ ...snackbar, open: false })}
-      >
-        <Alert
-          onClose={() => setSnackbar({ ...snackbar, open: false })}
-          severity={snackbar.severity}
-          sx={{ width: "100%" }}
-        >
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
     </Box>
   );
 };

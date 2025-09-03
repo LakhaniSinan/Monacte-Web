@@ -1,66 +1,76 @@
-import { Box, Typography, Paper, Stack } from "@mui/material";
+import { Box, Typography, Paper, Stack, MenuItem } from "@mui/material";
 import DynamicTable from "../../../components/dynamicTable";
 import AddEditFlavorDialog from "./addEditFlavors";
-import { useState } from "react";
-import { Plus } from "lucide-react";
+import { useState, useEffect } from "react";
+import { Search, Filter, Plus } from "lucide-react";
+import { useSnackbar } from "notistack";
+import CustomSelect from "../../../components/customSelect";
+import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
-
-export const flavors = [
-  {
-    id: "1",
-    name: "Chicken Tikka",
-    description: "Spicy chicken with tikka masala flavoring",
-    category: "Pizza",
-    isActive: true,
-    createdAt: "2025-01-15",
-    updatedAt: "2025-01-15",
-  },
-  {
-    id: "2",
-    name: "BBQ Chicken",
-    description: "Smoky barbecue chicken with special sauce",
-    category: "Pizza",
-    isActive: true,
-    createdAt: "2025-01-14",
-    updatedAt: "2025-01-14",
-  },
-  {
-    id: "3",
-    name: "Spicy Beef",
-    description: "Hot and spicy beef with chili flavoring",
-    category: "Burger",
-    isActive: false,
-    createdAt: "2025-01-13",
-    updatedAt: "2025-01-13",
-  },
-  {
-    id: "4",
-    name: "Mint Chocolate",
-    description: "Cool mint with rich chocolate taste",
-    category: "Biryani",
-    isActive: true,
-    createdAt: "2025-01-12",
-    updatedAt: "2025-01-12",
-  },
-  {
-    id: "5",
-    name: "Garlic Butter",
-    description: "Rich garlic with creamy butter flavor",
-    category: "Pasta",
-    isActive: true,
-    createdAt: "2025-01-11",
-    updatedAt: "2025-01-11",
-  },
-];
+import useDebounce from "../../../utils/useDebounce";
+import {
+  foodFlavorCreate,
+  foodFlavorUpdate,
+  foodFlavorDelete,
+  foodFlavorList,
+  foodFlavorStatusChange,
+} from "../../../api/Modules/foodsFlavor";
 
 const FlavorManagement = () => {
-  // Simple state
-  const [flavorData, setFlavorData] = useState(flavors);
+  const { enqueueSnackbar } = useSnackbar();
+  
+  // State for flavor data
+  const [flavorData, setFlavorData] = useState([]);
+  const [filteredData, setFilteredData] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
+
+  // State for add/edit dialog
   const [addEditDialogOpen, setAddEditDialogOpen] = useState(false);
   const [selectedFlavor, setSelectedFlavor] = useState(null);
   const [isEditMode, setIsEditMode] = useState(false);
 
-  // Simple handlers
+  // State for search and filter
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  // Debounced search query
+  const debouncedSearchQuery = useDebounce(searchQuery, 500);
+
+  // Fetch flavors from API
+  const fetchFlavors = async (searchName = "", status = "") => {
+    setIsLoading(true);
+    try {
+      const response = await foodFlavorList(status, searchName);
+      if (response?.status === 200 || response?.status === 201) {
+        setFlavorData(response.data.data.foodFlavors || []);
+        setFilteredData(response.data.data.foodFlavors || []);
+      } else {
+        enqueueSnackbar(
+          response?.data?.message || "Failed to fetch flavors",
+          { variant: "error" }
+        );
+      }
+    } catch (error) {
+      console.error("Error fetching flavors:", error);
+      enqueueSnackbar("Error fetching flavors", { variant: "error" });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Initial load and search effect
+  useEffect(() => {
+    fetchFlavors(debouncedSearchQuery, statusFilter);
+  }, [debouncedSearchQuery, statusFilter]);
+
+  // Set filtered data directly from API response
+  useEffect(() => {
+    setFilteredData(flavorData);
+  }, [flavorData]);
+
+  // Handlers
+  const handleSearch = (e) => setSearchQuery(e.target.value);
+  const handleStatusFilter = (e) => setStatusFilter(e.target.value);
 
   const handleAdd = () => {
     setSelectedFlavor(null);
@@ -74,41 +84,46 @@ const FlavorManagement = () => {
     setAddEditDialogOpen(true);
   };
 
-  const handleDelete = (flavor) => {
+  const handleDelete = async (flavor) => {
     if (window.confirm(`Are you sure you want to delete ${flavor.name} flavor?`)) {
-      setFlavorData((prev) => prev.filter((f) => f.id !== flavor.id));
+      try {
+        const response = await foodFlavorDelete(flavor._id);
+        if (response?.status === 200 || response?.status === 201) {
+          enqueueSnackbar("Flavor deleted successfully", { variant: "success" });
+          fetchFlavors(debouncedSearchQuery, statusFilter);
+        } else {
+          enqueueSnackbar(
+            response?.data?.message || "Failed to delete flavor",
+            { variant: "error" }
+          );
+        }
+      } catch (error) {
+        console.error("Error deleting flavor:", error);
+        enqueueSnackbar("Error deleting flavor", { variant: "error" });
+      }
     }
   };
 
-  const handleStatusChange = (flavorId, newStatus) => {
-    setFlavorData((prev) =>
-      prev.map((flavor) =>
-        flavor.id === flavorId
-          ? { ...flavor, isActive: newStatus === "Active" }
-          : flavor
-      )
-    );
-  };
-
-  const handleSaveFlavor = (flavorDataToSave) => {
-    if (isEditMode) {
-      setFlavorData((prev) =>
-        prev.map((flavor) =>
-          flavor.id === flavorDataToSave.id
-            ? { ...flavor, ...flavorDataToSave }
-            : flavor
-        )
-      );
-    } else {
-      const newFlavor = {
-        ...flavorDataToSave,
-        id: `${Date.now()}`,
-      };
-      setFlavorData((prev) => [...prev, newFlavor]);
+  const handleStatusChange = async (flavor, newStatus) => {
+    try {
+      const response = await foodFlavorStatusChange(flavor._id, {
+        status: newStatus,
+      });
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar("Status updated successfully", { variant: "success" });
+        fetchFlavors(debouncedSearchQuery, statusFilter);
+      } else {
+        enqueueSnackbar(response?.data?.message || "Failed to update status", {
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("Error updating status:", error);
+      enqueueSnackbar("Error updating status", { variant: "error" });
     }
   };
 
-  // Simple table config
+  // Table headers config
   const tableHeaders = [
     { id: "id", title: "ID", align: "center" },
     { id: "flavorInfo", title: "Flavor Info", align: "left" },
@@ -118,12 +133,6 @@ const FlavorManagement = () => {
   ];
 
   const displayRows = ["id", "flavorInfo", "category", "activityStatus", "actions"];
-
-  // Simple data transform
-  const transformedData = flavorData.map((flavor) => ({
-    ...flavor,
-    status: flavor.isActive ? "Active" : "Inactive",
-  }));
 
   return (
     <Box sx={{ p: 3 }}>
@@ -139,27 +148,60 @@ const FlavorManagement = () => {
 
       {/* Main Content */}
       <Paper elevation={1} sx={{ borderRadius: "16px" }}>
-        {/* Simple Header */}
+        {/* Search and Filter Section */}
         <Stack spacing={2} sx={{ p: 3, borderBottom: "1px solid #E5E7EB" }}>
-          <Stack direction="row" justifyContent="flex-end">
-            <CustomButton
-              btnLabel="Add Flavor"
-              handlePressBtn={handleAdd}
-              startIcon={<Plus size={18} />}
-              variant="authbutton"
-              width="160px"
-              height="36px"
+          <Stack
+            direction="row"
+            justifyContent={"space-between"}
+            spacing={2}
+            alignItems="center"
+          >
+            <TextInput
+              placeholder="Search flavors..."
+              value={searchQuery}
+              onChange={handleSearch}
+              InputStartIcon={<Search size={20} color="#6B7280" />}
+              width="300px"
+              inputBgColor="#F9FAFB"
             />
+
+            <Box
+              display={"flex"}
+              gap={2}
+              justifyContent={"flex-end"}
+              width={"38%"}
+            >
+              <CustomSelect
+                placeholder="Filter by status"
+                value={statusFilter}
+                onChange={handleStatusFilter}
+                icon={<Filter size={18} color="#6B7280" />}
+              >
+                <MenuItem value="">All Status</MenuItem>
+                <MenuItem value="Active">Active</MenuItem>
+                <MenuItem value="Inactive">Inactive</MenuItem>
+              </CustomSelect>
+
+              <CustomButton
+                btnLabel="Add Flavor"
+                handlePressBtn={handleAdd}
+                startIcon={<Plus size={18} />}
+                variant="authbutton"
+                width="160px"
+                height="36px"
+                fullWidth={true}
+              />
+            </Box>
           </Stack>
         </Stack>
 
         {/* Dynamic Table */}
         <DynamicTable
           tableHeader={tableHeaders}
-          tableData={transformedData}
+          tableData={filteredData}
           displayRows={displayRows}
           showPagination={true}
-          isLoading={false}
+          isLoading={isLoading}
           onEdit={handleEdit}
           onDelete={handleDelete}
           showDelete={true}
@@ -177,7 +219,7 @@ const FlavorManagement = () => {
         }}
         flavor={selectedFlavor}
         isEditMode={isEditMode}
-        onSave={handleSaveFlavor}
+        onSave={() => fetchFlavors()} // Just refresh the list
       />
     </Box>
   );

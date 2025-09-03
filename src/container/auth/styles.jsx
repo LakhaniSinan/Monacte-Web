@@ -143,11 +143,12 @@ export const AUTH_STYLES = {
   },
   
   otpInput: {
-    width: { xs: "45px", sm: "50px" },
-    height: { xs: "45px", sm: "50px" },
+    width: { xs: "45px", sm: "40px" },
+    height: { xs: "45px", sm: "40px" },
     "& .MuiOutlinedInput-root": {
       borderRadius: 2,
-      backgroundColor: "rgba(255, 255, 255, 0.1)",
+      backgroundColor: "rgb(255, 255, 255)",
+      color: "black",
       "& fieldset": { 
         borderColor: "rgba(255, 255, 255, 0.3)", 
         borderWidth: 2 
@@ -164,7 +165,7 @@ export const AUTH_STYLES = {
       textAlign: "center",
       fontSize: { xs: "18px", sm: "20px" },
       fontWeight: "600",
-      color: "white",
+      color: "black",
       "&::placeholder": {
         color: "rgba(255, 255, 255, 0.7)",
       },

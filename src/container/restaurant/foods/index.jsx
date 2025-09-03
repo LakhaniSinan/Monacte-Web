@@ -1,15 +1,21 @@
 import { Box, Typography, Paper, Stack } from "@mui/material";
 import DynamicTable from "../../../components/dynamicTable";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Search, Download, Plus } from "lucide-react";
+import { useSnackbar } from "notistack";
 import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
 import { useNavigate } from "react-router-dom";
-import FoodData from "../../../data/FoodData";
+import { foodList, foodDelete } from "../../../api/Modules/foodsFn";
+import useUserStore from "../../../zustand/useUserStore";
 
 const FoodManagement = () => {
   const navigate = useNavigate();
-  const [foodsData, setFoodsData] = useState(FoodData);
+  const { user } = useUserStore();
+  const { enqueueSnackbar } = useSnackbar();
+  const [foodsData, setFoodsData] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
 
   // Table headers following existing pattern
   const tableHeaders = [
@@ -33,6 +39,29 @@ const FoodManagement = () => {
     "actions",
   ];
 
+  // Fetch foods data
+  const fetchFoods = async () => {
+    setLoading(true);
+    try {
+      const response = await foodList();
+      if (response?.status === 200 || response?.status === 201) {
+        setFoodsData(response.data.data.foods || []);
+      } else {
+        enqueueSnackbar("Failed to fetch foods", { variant: "error" });
+        console.error("Failed to fetch foods:", response?.data?.message);
+      }
+    } catch (error) {
+      console.error("Error fetching foods:", error);
+      enqueueSnackbar("Error fetching foods", { variant: "error" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchFoods();
+  }, []);
+
   // Action handlers
   const handleView = (food) => {
     navigate(`/add-food/edit`, { state: { foodData: food } });
@@ -42,9 +71,24 @@ const FoodManagement = () => {
     navigate(`/add-food/edit`, { state: { foodData: food } });
   };
 
-  const handleDelete = (food) => {
+  const handleDelete = async (food) => {
     if (window.confirm("Are you sure you want to delete this food item?")) {
-      setFoodsData((prevFoods) => prevFoods.filter((f) => f.id !== food.id));
+      try {
+        const response = await foodDelete(food.id);
+        if (response?.status === 200 || response?.status === 201) {
+          setFoodsData((prevFoods) =>
+            prevFoods.filter((f) => f.id !== food.id)
+          );
+          enqueueSnackbar("Food item deleted successfully!", {
+            variant: "success",
+          });
+        } else {
+          enqueueSnackbar("Failed to delete food item", { variant: "error" });
+        }
+      } catch (error) {
+        console.error("Error deleting food:", error);
+        enqueueSnackbar("Error deleting food item", { variant: "error" });
+      }
     }
   };
 
@@ -100,6 +144,8 @@ const FoodManagement = () => {
               placeholder="Search foods..."
               InputStartIcon={<Search size={18} color="#6B7280" />}
               sx={{ width: { xs: "100%", md: "300px" } }}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
             />
 
             <Box
@@ -133,10 +179,17 @@ const FoodManagement = () => {
 
         <DynamicTable
           tableHeader={tableHeaders}
-          tableData={foodsData}
+          tableData={foodsData.filter(
+            (food) =>
+              food.name?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+              food.description
+                ?.toLowerCase()
+                .includes(searchTerm.toLowerCase()) ||
+              food.category?.toLowerCase().includes(searchTerm.toLowerCase())
+          )}
           displayRows={displayRows}
           showPagination={true}
-          isLoading={false}
+          isLoading={loading}
           onDelete={handleDelete}
           onEdit={handleEdit}
           showDelete={true}

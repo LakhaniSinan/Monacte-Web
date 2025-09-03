@@ -78,8 +78,8 @@ export default function PaginatedTable({
     setPage(0);
   };
 
-  const handleStatusChange = (userId, newStatus) => {
-    if (onStatusChange) onStatusChange(userId, newStatus);
+  const handleStatusChange = (rowOrId, newStatus) => {
+    if (onStatusChange) onStatusChange(rowOrId, newStatus);
   };
 
   const renderCell = (row, val, index) => {
@@ -100,7 +100,7 @@ export default function PaginatedTable({
                 fontWeight: "600",
               }}
             >
-              {row.id}
+          {index + 1}
             </Box>
           </TableCell>
         );
@@ -292,8 +292,8 @@ export default function PaginatedTable({
         return (
           <TableCell>
             <CustomSwitch
-              checked={row.status !== undefined ? row.status : row.isActive}
-              onChange={(e) => handleStatusChange(row.id || row._id, e.target.checked ? "Active" : "Inactive")}
+              checked={row.status === "Active" || row.status === "active" || row.isActive}
+              onChange={(e) => handleStatusChange(row, e.target.checked ? "Active" : "Inactive")}
             />
           </TableCell>
         );
@@ -1333,7 +1333,7 @@ export default function PaginatedTable({
         return (
           <TableCell align="center">
             <Chip
-              label={row.category}
+              label={row.category?.name}
               variant="outlined"
               size="small"
               sx={{

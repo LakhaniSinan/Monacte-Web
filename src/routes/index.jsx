@@ -19,6 +19,7 @@ import Login from "../container/auth/login";
 import RegisterVendor from "../container/auth/registerVendor";
 import ForgotPassword from "../container/auth/forgotPassword";
 import OTPVerification from "../container/auth/otpVerification";
+import VendorOTPVerification from "../container/auth/vendorOtpVerification";
 import SetNewPassword from "../container/auth/setNewPassword";
 
 // ======================= ADMIN =======================
@@ -81,6 +82,13 @@ const AUTH_ROUTES = [
   },
   {
     id: 5,
+    name: "Vendor OTP Verification",
+    component: <VendorOTPVerification />,
+    exact: "exact",
+    path: "vendor-otp-verification",
+  },
+  {
+    id: 6,
     name: "Reset Password",
     component: <SetNewPassword />,
     exact: "exact",

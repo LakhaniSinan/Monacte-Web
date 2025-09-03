@@ -8,43 +8,59 @@ import {
   Typography,
   Avatar,
   Divider,
-  Alert,
   IconButton,
   Grid,
   MenuItem,
 } from "@mui/material";
 import { X, Palette, FileText } from "lucide-react";
-import TextInput from "../../../components/textInput";   
+import { useSnackbar } from "notistack";
+import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
 import CustomSelect from "../../../components/customSelect";
+import {
+  foodFlavorCreate,
+  foodFlavorUpdate,
+} from "../../../api/Modules/foodsFlavor";
+import { foodCategoryList } from "../../../api/Modules/foodsCategory";
 
-const AddEditFlavorDialog = ({
-  open,
-  onClose,
-  flavor,
-  isEditMode,
-  onSave,
-}) => {
+const AddEditFlavorDialog = ({ open, onClose, flavor, isEditMode, onSave }) => {
+  const { enqueueSnackbar } = useSnackbar();
+
   const [formData, setFormData] = useState({
     name: "",
     description: "",
     category: "",
-    isActive: true,
+    status: true,
   });
   const [errors, setErrors] = useState({});
   const [isLoading, setIsLoading] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
 
-  // Available categories for selection
-  const categories = [
-    "Pizza",
-    "Burger", 
-    "Biryani",
-    "Pasta",
-    "Karahi",
-    "Sandwich",
-    "Salad",
-    "Dessert"
-  ];
+  // Fetch categories from API
+  useEffect(() => {
+    const fetchCategories = async () => {
+      setLoadingCategories(true);
+      try {
+        const response = await foodCategoryList("", "");
+        if (response?.data?.status === "success" || response?.data?.status === "success") {
+          setCategories(response.data.data.categories);
+
+        } else {
+          enqueueSnackbar("Failed to load categories", { variant: "error" });
+        }
+      } catch (error) {
+        console.error("Error fetching categories:", error);
+        enqueueSnackbar("Error loading categories", { variant: "error" });
+      } finally {
+        setLoadingCategories(false);
+      }
+    };
+
+    if (open) {
+      fetchCategories();
+    }
+  }, [open, enqueueSnackbar]);
 
   // Form initialize
   useEffect(() => {
@@ -53,14 +69,14 @@ const AddEditFlavorDialog = ({
         name: flavor.name || "",
         description: flavor.description || "",
         category: flavor.category || "",
-        isActive: flavor.isActive !== undefined ? flavor.isActive : true,
+        status: flavor.status !== undefined ? flavor.status : true,
       });
     } else {
       setFormData({
         name: "",
         description: "",
         category: "",
-        isActive: true,
+        status: true,
       });
     }
     setErrors({});
@@ -73,43 +89,68 @@ const AddEditFlavorDialog = ({
 
   const validateForm = () => {
     const newErrors = {};
-    
+
     if (!formData.name.trim()) {
       newErrors.name = "Flavor name is required";
     } else if (formData.name.trim().length < 2) {
       newErrors.name = "Flavor name must be at least 2 characters";
     }
-    
+
     if (!formData.description.trim()) {
       newErrors.description = "Description is required";
     } else if (formData.description.trim().length < 10) {
       newErrors.description = "Description must be at least 10 characters";
     }
-    
+
     if (!formData.category.trim()) {
       newErrors.category = "Category is required";
     }
-    
+
     setErrors(newErrors);
+
+    if (Object.keys(newErrors).length > 0) {
+      enqueueSnackbar("Please fix the validation errors", { variant: "error" });
+    }
+
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSave = async () => {
     if (!validateForm()) return;
     setIsLoading(true);
-    
+
     try {
       const dataToSave = {
-        ...formData,
         name: formData.name.trim(),
         description: formData.description.trim(),
         category: formData.category.trim(),
-        ...(isEditMode && flavor ? { id: flavor.id } : {}),
+        status: formData.status,
       };
-      await onSave?.(dataToSave);
-      onClose();
-    } catch (e) {
-      console.error("Error saving flavor:", e);
+
+      let response;
+      if (isEditMode) {
+        response = await foodFlavorUpdate(flavor.id, dataToSave);
+      } else {
+        response = await foodFlavorCreate(dataToSave);
+      }
+
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar(
+          isEditMode
+            ? "Flavor updated successfully"
+            : "Flavor created successfully",
+          { variant: "success" }
+        );
+        onSave?.(); // Refresh the list
+        onClose();
+      } else {
+        enqueueSnackbar(response?.data?.message || "Operation failed", {
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("Error saving flavor:", error);
+      enqueueSnackbar("Something went wrong!", { variant: "error" });
     } finally {
       setIsLoading(false);
     }
@@ -139,9 +180,7 @@ const AddEditFlavorDialog = ({
             <Palette size={20} />
           </Avatar>
           <Typography fontWeight={600} color="white">
-            {isEditMode
-              ? `Edit Flavor: ${flavor?.name}`
-              : "Add New Flavor"}
+            {isEditMode ? `Edit Flavor: ${flavor?.name}` : "Add New Flavor"}
           </Typography>
         </Box>
         <IconButton onClick={onClose} sx={{ color: "white" }}>
@@ -168,6 +207,9 @@ const AddEditFlavorDialog = ({
             </Grid>
 
             <Grid item size={{ xs: 12, sm: 6 }}>
+              <Typography fontWeight="500" color="#000" mb={1}>
+                Product Category
+              </Typography>
               <CustomSelect
                 label="Product Category"
                 value={formData.category}
@@ -175,11 +217,14 @@ const AddEditFlavorDialog = ({
                 error={!!errors.category}
                 helperText={errors.category}
                 fullWidth
+                disabled={loadingCategories}
               >
-                <MenuItem value="">Select Category</MenuItem>
-                {categories.map((cat) => (
-                  <MenuItem key={cat} value={cat}>
-                    {cat}
+                <MenuItem value="">
+                  {loadingCategories ? "Loading categories..." : "Select Category"}
+                </MenuItem>
+                {categories?.map((cat) => (
+                  <MenuItem key={cat._id} value={cat._id}>
+                    {cat.name}
                   </MenuItem>
                 ))}
               </CustomSelect>
@@ -202,12 +247,12 @@ const AddEditFlavorDialog = ({
           {/* Status */}
           <CustomSelect
             label="Availability Status"
-            value={formData.isActive}
-            onChange={(e) => handleInputChange("isActive", e.target.value)}
+            value={formData.status}
+            onChange={(e) => handleInputChange("status", e.target.value)}
             fullWidth
           >
-            <MenuItem value={true}>Active (Available)</MenuItem>
-            <MenuItem value={false}>Inactive (Not Available)</MenuItem>
+            <MenuItem value={"Active"}>Active (Available)</MenuItem>
+            <MenuItem value={"Inactive"}>Inactive (Not Available)</MenuItem>
           </CustomSelect>
 
           {/* Divider */}
@@ -226,18 +271,12 @@ const AddEditFlavorDialog = ({
               variant="body2"
               sx={{ color: "#495057", fontSize: "13px", lineHeight: 1.5 }}
             >
-              <strong>Note:</strong> Flavors help categorize your food items and 
-              make it easier for customers to find their preferred taste. Make sure 
-              to provide clear descriptions that accurately represent the flavor profile.
+              <strong>Note:</strong> Flavors help categorize your food items and
+              make it easier for customers to find their preferred taste. Make
+              sure to provide clear descriptions that accurately represent the
+              flavor profile.
             </Typography>
           </Box>
-
-          {/* Errors */}
-          {Object.keys(errors).length > 0 && (
-            <Alert severity="error" sx={{ mt: 2 }}>
-              Please fix the errors above before saving.
-            </Alert>
-          )}
         </Box>
       </DialogContent>
 

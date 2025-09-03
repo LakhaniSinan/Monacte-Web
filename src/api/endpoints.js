@@ -1,4 +1,14 @@
 // 📦 API Endpoints
+
+export const constants = {};
+
+export const apiHeaders = {
+  contentType: "Content-Type",
+  application_json: "application/json",
+  multipart_data: "multipart/form-data",
+  language: "LANG",
+  authorization: "Authorization",
+};
 const ENDPOINTS = {
   vendorCreate: "restaurant-register",
   vendorVerifyOtp: "restaurant-verify-otp",
@@ -7,6 +17,30 @@ const ENDPOINTS = {
   vendorChangePassword: "restaurant-change-password",
   vendorUpdateProfile: "restaurant-update-profile",
   vendorProfile: "restaurant-profile",
+
+  //Food Endpoints
+  foodCreate: "create-food",
+  foodUpdate: "update-food",
+  foodDelete: "delete-food",
+  foodList: "restaurant/my-foods",
+
+  //food category endpoints
+
+  foodCategoryCreate: "create-category",
+  foodCategoryList: "get-all-categories-by-restaurant",
+  foodCategoryDetail: "get-category-by-id",
+  foodCategoryUpdate: "update-category",
+  foodCategoryDelete: "delete-category",
+  foodCategoryStatusChange: "update-category-status",
+
+  //foods flavor endpoints
+
+  foodFlavorCreate: "create-food-flavor",
+  foodFlavorList: "all-food-flavors",
+  foodFlavorDetail: "get-food-flavor",
+  foodFlavorUpdate: "update-food-flavor",
+  foodFlavorStatusChange: "update-food-flavor-status",
+  foodFlavorDelete: "delete-food-flavor",
 };
 
 export default ENDPOINTS;

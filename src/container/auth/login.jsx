@@ -1,7 +1,14 @@
 // Login.jsx
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, Paper, Typography, Container, Link } from "@mui/material";
+import {
+  Box,
+  Paper,
+  Typography,
+  Container,
+  Link,
+  CircularProgress,
+} from "@mui/material";
 import { Lock, Mail } from "lucide-react";
 import TextInput from "../../components/textInput";
 import CustomButton from "../../components/customButton";
@@ -9,20 +16,8 @@ import loanImage from "../../assets/loan-vector.jpg";
 import { AUTH_STYLES } from "./styles";
 import logo from "../../assets/logo-app.png";
 import useUserStore from "../../zustand/useUserStore";
-
-// Dummy Users
-const dummyUsers = [
-  {
-    email: "admin@example.com",
-    password: "admin123",
-    role: "admin",
-  },
-  {
-    email: "vendor@example.com",
-    password: "123456",
-    role: "vendor",
-  },
-];
+import { restaurantLogin } from "../../api/Modules/vendorFn";
+import { enqueueSnackbar } from "notistack";
 
 const Login = () => {
   const [formData, setFormData] = useState({
@@ -31,6 +26,7 @@ const Login = () => {
     rememberMe: false,
   });
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const setUserData = useUserStore((state) => state.setUserData);
 
@@ -39,7 +35,7 @@ const Login = () => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!formData.email || !formData.password) {
@@ -47,23 +43,42 @@ const Login = () => {
       return;
     }
 
-    // Check dummy user
-    const foundUser = dummyUsers.find(
-      (u) => u.email === formData.email && u.password === formData.password
-    );
+    setLoading(true);
+    setError("");
 
-    if (!foundUser) {
-      setError("Invalid email or password");
-      return;
+    try {
+      const response = await restaurantLogin({
+        email: formData.email,
+        password: formData.password,
+      });
+
+      if (response?.status === 200 || response?.status === 201) {
+        // Save user data and token
+        const userData = {
+          ...response.data.data.restaurant,
+          role: "vendor",
+        };
+
+        localStorage.setItem("token", response.data.data.token);
+        enqueueSnackbar(response?.data?.message, {
+          variant: "success",
+        });
+        setUserData(userData);
+        console.log("Login Success:", userData);
+        navigate("/");
+      } else {
+        enqueueSnackbar(response?.data?.message, {
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("Login error:", error);
+      enqueueSnackbar(error?.response?.data?.message, {
+        variant: "error",
+      });
+    } finally {
+      setLoading(false);
     }
-
-    // Save user in zustand store
-    setUserData(foundUser);
-
-    console.log("Login Success:", foundUser);
-
-    // Navigate role based
-    navigate("/");
   };
 
   return (
@@ -143,13 +158,17 @@ const Login = () => {
             </Box>
 
             <CustomButton
-              btnLabel="Sign In"
+              btnLabel={loading ? "Signing In..." : "Sign In"}
               handlePressBtn={handleSubmit}
               variant="authbutton"
               width="100%"
               height="50px"
               borderRadius={3}
               btnTextColor="#fff"
+              disabled={loading}
+              startIcon={
+                loading ? <CircularProgress size={20} color="inherit" /> : null
+              }
             />
             <Box>
               <Typography
