@@ -41,6 +41,16 @@ const ENDPOINTS = {
   foodFlavorUpdate: "update-food-flavor",
   foodFlavorStatusChange: "update-food-flavor-status",
   foodFlavorDelete: "delete-food-flavor",
+
+
+  //deals endpoints
+
+
+  dealsList: "restaurant/my-deals",
+  dealsCreate: "create-deal",
+  dealsUpdate: "update-deal",
+  dealsDelete: "delete-deal",
+
 };
 
 export default ENDPOINTS;

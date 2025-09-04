@@ -1,84 +1,70 @@
 import { Box, Typography, Paper, Stack } from "@mui/material";
 import DynamicTable from "../../../components/dynamicTable";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Search, Download, Plus } from "lucide-react";
 import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
 import { useNavigate } from "react-router-dom";
-
-// Sample deals data following the provided structure
-const dealsData = [
-  {
-    id: "101",
-    name: "Family Feast Deal",
-    description: "2 Large Pizzas + 1 Drink + Garlic Bread",
-    basePrice: 2800,
-    discountPrice: 2200,
-    isActive: true,
-    image: "https://example.com/deal.jpg",
-    category: "Pizza Combo",
-    itemsCount: 3,
-    createdAt: "2025-01-30",
-    updatedAt: "2025-01-30",
-    status: "Active"
-  },
-  {
-    id: "102", 
-    name: "Burger Special",
-    description: "2 Beef Burgers + Fries + 2 Drinks",
-    basePrice: 1800,
-    discountPrice: 1400,
-    isActive: true,
-    image: "https://example.com/burger-deal.jpg",
-    category: "Burger Combo",
-    itemsCount: 4,
-    createdAt: "2025-01-29",
-    updatedAt: "2025-01-29",
-    status: "Active"
-  },
-  {
-    id: "103",
-    name: "Biryani Bonanza",
-    description: "Large Chicken Biryani + Raita + Drink",
-    basePrice: 1500,
-    discountPrice: 1200,
-    isActive: false,
-    image: "https://example.com/biryani-deal.jpg", 
-    category: "Biryani Combo",
-    itemsCount: 3,
-    createdAt: "2025-01-28",
-    updatedAt: "2025-01-28",
-    status: "Inactive"
-  }
-];
+import { dealsList, dealsDelete } from "../../../api/Modules/dealsFn";
+import { useSnackbar } from "notistack";
 
 const DealsManagement = () => {
   const navigate = useNavigate();
-  const [deals, setDeals] = useState(dealsData);
+  const { enqueueSnackbar } = useSnackbar();
+  const [deals, setDeals] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
 
-  // Table headers similar to foods pattern
+  // Fetch deals on component mount
+  useEffect(() => {
+    fetchDeals();
+  }, []);
+
+  // Fetch deals from API
+  const fetchDeals = async () => {
+    setLoading(true);
+    try {
+      const response = await dealsList(searchTerm);
+      if (response?.data?.status === "success") {
+        setDeals(response.data.data.deals || []);
+      }
+    } catch (error) {
+      console.error("Error fetching deals:", error);
+      enqueueSnackbar("Failed to fetch deals", { variant: "error" });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle search with debouncing
+  const handleSearch = (value) => {
+    setSearchTerm(value);
+    const timeoutId = setTimeout(() => {
+      fetchDeals();
+    }, 500);
+    return () => clearTimeout(timeoutId);
+  };
+
   const tableHeaders = [
     { id: "id", title: "Deal ID", align: "center" },
-    { id: "foodInfo", title: "Deal Info", align: "left" },
+    { id: "dealInfo", title: "Deal Info", align: "left" },
     { id: "pricing", title: "Pricing", align: "center" },
     { id: "category", title: "Category", align: "center" },
-    { id: "itemsCount", title: "Items", align: "center" },
-    { id: "activityStatus", title: "Status", align: "center" },
+    { id: "foods", title: "Foods", align: "center" },
+    { id: "status", title: "Status", align: "center" },
     { id: "actions", title: "Actions", align: "center" },
   ];
 
-  // Display rows for table
   const displayRows = [
     "id",
-    "foodInfo", 
+    "dealInfo", 
     "pricing",
     "category",
-    "itemsCount",
-    "activityStatus",
+    "foods",
+    "status",
     "actions",
   ];
 
-  // Action handlers following existing pattern
   const handleView = (deal) => {
     navigate(`/add-edit-deals/edit`, { state: { dealData: deal } });
   };
@@ -87,17 +73,29 @@ const DealsManagement = () => {
     navigate(`/add-edit-deals/edit`, { state: { dealData: deal } });
   };
 
-  const handleDelete = (deal) => {
+  const handleDelete = async (deal) => {
     if (window.confirm(`Are you sure you want to delete ${deal.name}?`)) {
-      setDeals((prevDeals) => prevDeals.filter((d) => d.id !== deal.id));
+      try {
+        const response = await dealsDelete(deal._id);
+        if (response?.data?.status === "success") {
+          enqueueSnackbar("Deal deleted successfully!", { variant: "success" });
+          fetchDeals();
+        } else {
+          enqueueSnackbar(response?.data?.message || "Failed to delete deal", {
+            variant: "error",
+          });
+        }
+      } catch (error) {
+        console.error("Error deleting deal:", error);
+        enqueueSnackbar("Failed to delete deal", { variant: "error" });
+      }
     }
   };
 
-  // Status change handler
   const handleStatusChange = (deal, newStatus) => {
     setDeals((prevDeals) =>
       prevDeals.map((d) =>
-        d.id === deal.id 
+        d._id === deal._id 
           ? { ...d, status: newStatus, isActive: newStatus === "Active" } 
           : d
       )
@@ -148,6 +146,8 @@ const DealsManagement = () => {
           >
             <TextInput
               placeholder="Search deals..."
+              value={searchTerm}
+              onChange={(e) => handleSearch(e.target.value)}
               InputStartIcon={<Search size={18} color="#6B7280" />}
               sx={{ width: { xs: "100%", md: "300px" } }}
             />
@@ -186,7 +186,7 @@ const DealsManagement = () => {
           tableData={deals}
           displayRows={displayRows}
           showPagination={true}
-          isLoading={false}
+          isLoading={loading}
           onDelete={handleDelete}
           onEdit={handleEdit}
           showDelete={true}

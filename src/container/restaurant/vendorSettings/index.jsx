@@ -25,6 +25,7 @@ import {
 import useUserStore from "../../../zustand/useUserStore";
 import { enqueueSnackbar } from "notistack";
 import { useCloudinaryUpload } from "../../../utils/cloudinaryUtils";
+import ChangePasswordDialog from "./changePassword";
 
 const VendorSettings = () => {
   const [vendorData, setVendorData] = useState({
@@ -44,6 +45,7 @@ const VendorSettings = () => {
 
   const [loading, setLoading] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = useState(false);
 
   // Use Cloudinary upload hook
   const cloudinaryUpload = useCloudinaryUpload({
@@ -73,16 +75,16 @@ const VendorSettings = () => {
           image: response.data.data.image || "",
           foodLicense: response.data.data.foodLicense || "",
         });
-        
+
         // Set existing image URLs
         cloudinaryUpload.setInitialUrls({
           logo: response.data.data.image || "",
           foodLicense: response.data.data.foodLicense || "",
           businessLicense: response.data.data.businessLicense || "",
         });
-        enqueueSnackbar(response?.data?.message, {
-          variant: "success",
-        });
+        // enqueueSnackbar(response?.data?.message, {
+        //   variant: "success",
+        // });
       } else {
         enqueueSnackbar(response?.data?.message, {
           variant: "warning",
@@ -108,7 +110,7 @@ const VendorSettings = () => {
 
   const removeImage = (type) => {
     cloudinaryUpload.removeFile(type);
-    setVendorData(prev => ({ ...prev, [type]: "" }));
+    setVendorData((prev) => ({ ...prev, [type]: "" }));
   };
 
   const triggerFileInput = (inputId) => {
@@ -125,8 +127,10 @@ const VendorSettings = () => {
       const payload = {
         ...vendorData,
         image: cloudinaryUpload.urls.logo || vendorData.image,
-        foodLicense: cloudinaryUpload.urls.foodLicense || vendorData.foodLicense,
-        businessLicense: cloudinaryUpload.urls.businessLicense || vendorData.businessLicense,
+        foodLicense:
+          cloudinaryUpload.urls.foodLicense || vendorData.foodLicense,
+        businessLicense:
+          cloudinaryUpload.urls.businessLicense || vendorData.businessLicense,
       };
 
       console.log("Saving profile with payload:", payload);
@@ -163,6 +167,25 @@ const VendorSettings = () => {
         Update your restaurant details and complete your profile
       </Typography>
 
+      <Box
+        sx={{
+          display: "flex",
+          justifyContent: "flex-end",
+          alignItems: "center",
+          gap: 2,
+          mb: 3,
+        }}
+      >
+        <CustomButton
+          btnLabel="Change Password"
+          variant="authbutton"
+          handlePressBtn={() => setChangePasswordOpen(true)}
+          width="200px"
+          height="50px"
+        
+        />
+      </Box>
+
       {/* Store Information */}
       <Card sx={{ mb: 3 }}>
         <CardContent>
@@ -175,12 +198,15 @@ const VendorSettings = () => {
             <Grid item size={{ xs: 12, md: 6 }}>
               <Box sx={{ textAlign: "center" }}>
                 <Box sx={{ position: "relative", display: "inline-block" }}>
-                <Avatar
-                    src={cloudinaryUpload.urls.logo || cloudinaryUpload.previews.logo}
-                  sx={{ width: 120, height: 120, mx: "auto", mb: 2 }}
-                >
-                  <StoreIcon sx={{ fontSize: 60 }} />
-                </Avatar>
+                  <Avatar
+                    src={
+                      cloudinaryUpload.urls.logo ||
+                      cloudinaryUpload.previews.logo
+                    }
+                    sx={{ width: 120, height: 120, mx: "auto", mb: 2 }}
+                  >
+                    <StoreIcon sx={{ fontSize: 60 }} />
+                  </Avatar>
                   {cloudinaryUpload.urls.logo && (
                     <Box
                       sx={{
@@ -213,7 +239,11 @@ const VendorSettings = () => {
                   disabled={cloudinaryUpload.uploading.logo}
                 />
                 <CustomButton
-                  btnLabel={cloudinaryUpload.uploading.logo ? "Uploading..." : "Upload Logo"}
+                  btnLabel={
+                    cloudinaryUpload.uploading.logo
+                      ? "Uploading..."
+                      : "Upload Logo"
+                  }
                   variant="authbutton"
                   startIcon={<UploadIcon />}
                   disabled={cloudinaryUpload.uploading.logo}
@@ -383,8 +413,14 @@ const VendorSettings = () => {
                   disabled={cloudinaryUpload.uploading.foodLicense}
                 />
                 <CustomButton
-                  btnLabel={cloudinaryUpload.uploading.foodLicense ? "Uploading..." : "Upload"}
-                  btnBgColor={cloudinaryUpload.urls.foodLicense ? "#4CAF50" : undefined}
+                  btnLabel={
+                    cloudinaryUpload.uploading.foodLicense
+                      ? "Uploading..."
+                      : "Upload"
+                  }
+                  btnBgColor={
+                    cloudinaryUpload.urls.foodLicense ? "#4CAF50" : undefined
+                  }
                   startIcon={<UploadIcon />}
                   disabled={cloudinaryUpload.uploading.foodLicense}
                   handlePressBtn={() => triggerFileInput("food-license")}
@@ -453,8 +489,16 @@ const VendorSettings = () => {
                   disabled={cloudinaryUpload.uploading.businessLicense}
                 />
                 <CustomButton
-                  btnLabel={cloudinaryUpload.uploading.businessLicense ? "Uploading..." : "Upload"}
-                  btnBgColor={cloudinaryUpload.urls.businessLicense ? "#4CAF50" : undefined}
+                  btnLabel={
+                    cloudinaryUpload.uploading.businessLicense
+                      ? "Uploading..."
+                      : "Upload"
+                  }
+                  btnBgColor={
+                    cloudinaryUpload.urls.businessLicense
+                      ? "#4CAF50"
+                      : undefined
+                  }
                   startIcon={<UploadIcon />}
                   disabled={cloudinaryUpload.uploading.businessLicense}
                   handlePressBtn={() => triggerFileInput("business-license")}
@@ -476,6 +520,12 @@ const VendorSettings = () => {
           handlePressBtn={handleSave}
         />
       </Box>
+
+      {/* Change Password Dialog */}
+      <ChangePasswordDialog
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+      />
     </Box>
   );
 };

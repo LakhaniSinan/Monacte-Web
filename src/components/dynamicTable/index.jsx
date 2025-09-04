@@ -1291,6 +1291,72 @@ export default function PaginatedTable({
           </TableCell>
         );
 
+      case "dealInfo":
+        return (
+          <TableCell>
+            <Box
+              sx={{
+                display: "flex",
+                alignItems: "center",
+                gap: 2,
+                width: "220px",
+              }}
+            >
+              <Avatar
+                src={row?.dealImage}
+                alt={row.name}
+                sx={{
+                  width: 45,
+                  height: 45,
+                  borderRadius: 2,
+                  boxShadow: "0 3px 6px rgba(0,0,0,0.15)",
+                }}
+              >
+              </Avatar>
+              <Box textAlign={"left"}>
+                <Typography
+                  variant="subtitle2"
+                  sx={{ fontWeight: "600", color: "#222", fontSize: "14px" }}
+                >
+                  {row.name}
+                </Typography>
+                <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "#666",
+                      fontSize: "12px",
+                      maxWidth: "150px",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    {row.description}
+                  </Typography>
+                </Box>
+              </Box>
+            </Box>
+          </TableCell>
+        );
+
+      case "id":
+        return (
+          <TableCell align="center">
+            <Typography
+              variant="body2"
+              sx={{
+                fontWeight: "600",
+                color: "#666",
+                fontSize: "12px",
+                fontFamily: "monospace",
+              }}
+            >
+              {row._id?.slice(-8) || row.id}
+            </Typography>
+          </TableCell>
+        );
+
       case "flavorInfo":
         return (
           <TableCell>
@@ -1343,6 +1409,49 @@ export default function PaginatedTable({
                 fontSize: "11px",
               }}
             />
+          </TableCell>
+        );
+
+      case "foods":
+        return (
+          <TableCell align="center">
+            <Box>
+              <Typography
+                variant="body2"
+                sx={{ fontWeight: "600", color: "#222", mb: 1 }}
+              >
+                {row.foods?.length || 0} Items
+              </Typography>
+              <Box sx={{ display: "flex", flexDirection: "column", gap: 0.5 }}>
+                {row.foods?.slice(0, 2).map((food, index) => (
+                  <Typography
+                    key={index}
+                    variant="caption"
+                    sx={{
+                      color: "#666",
+                      fontSize: "10px",
+                      backgroundColor: "#f5f5f5",
+                      padding: "2px 6px",
+                      borderRadius: "4px",
+                    }}
+                  >
+                    {food.quantity}x {food.productId?.name}
+                  </Typography>
+                ))}
+                {row.foods?.length > 2 && (
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      color: "#999",
+                      fontSize: "10px",
+                      fontStyle: "italic",
+                    }}
+                  >
+                    +{row.foods.length - 2} more
+                  </Typography>
+                )}
+              </Box>
+            </Box>
           </TableCell>
         );
 
@@ -1528,9 +1637,9 @@ export default function PaginatedTable({
                   fontSize="14px"
                   sx={{ color: "#BE1E2D", fontWeight: "700" }}
                 >
-                  Rs. {row.discountPrice}
+                  Rs. {row.dealPrice}
                 </Typography>
-                {row.basePrice && row.basePrice > row.discountPrice && (
+                {row.basePrice && row.basePrice > row.dealPrice && (
                   <Typography
                     variant="caption"
                     sx={{
@@ -1543,7 +1652,7 @@ export default function PaginatedTable({
                   </Typography>
                 )}
               </Box>
-              {row.basePrice && row.basePrice > row.discountPrice && (
+              {row.basePrice && row.basePrice > row.dealPrice && (
                 <Typography
                   variant="caption"
                   sx={{
@@ -1552,7 +1661,7 @@ export default function PaginatedTable({
                     fontWeight: "600",
                   }}
                 >
-                  Save Rs. {row.basePrice - row.discountPrice}
+                  Save Rs. {row.basePrice - row.dealPrice}
                 </Typography>
               )}
             </Box>

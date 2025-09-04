@@ -13,32 +13,34 @@ import {
   Divider,
 } from "@mui/material";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  Upload,
-  Plus,
-  Minus,
-  X,
-  Package,
-  DollarSign,
-} from "lucide-react";
+import { ArrowLeft, Upload, Plus, X } from "lucide-react";
 import TextInput from "../../../components/textInput";
 import CustomSelect from "../../../components/customSelect";
 import CustomButton from "../../../components/customButton";
-import FoodData from "../../../data/FoodData";
+import { dealsCreate, dealsUpdate } from "../../../api/Modules/dealsFn";
+import { foodCategoryList } from "../../../api/Modules/foodsCategory";
+import { foodList } from "../../../api/Modules/foodsFn";
+import {
+  validateDealForm,
+  validateImageFile,
+} from "../../../utils/validationConstants";
+import { useSnackbar } from "notistack";
 
 const AddEditDeals = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { type } = useParams();
+  const { enqueueSnackbar } = useSnackbar();
   const [loading, setLoading] = useState(false);
+  const [categories, setCategories] = useState([]);
+  const [foods, setFoods] = useState([]);
 
   const [formData, setFormData] = useState({
     name: "",
     description: "",
     image: "",
     basePrice: "",
-    discountPrice: "",
+    dealPrice: "",
     category: "",
     isActive: true,
     items: [],
@@ -46,35 +48,70 @@ const AddEditDeals = () => {
 
   const [errors, setErrors] = useState({});
 
-  const categories = [
-    "Pizza Combo",
-    "Burger Combo",
-    "Biryani Combo",
-    "Karahi Special",
-    "Family Deal",
-    "Student Deal",
-    "Weekend Special",
-  ];
+  // Fetch categories and foods on component mount
+  useEffect(() => {
+    fetchCategories();
+    fetchFoods();
+  }, []);
 
+  // Load deal data for editing
   useEffect(() => {
     if (type === "edit" && location.state?.dealData) {
       const dealData = location.state.dealData;
+      console.log("Edit deal data:", dealData);
+      
+      // Transform foods array to items array for the form
+      const transformedItems = dealData.foods?.map((food, index) => ({
+        id: Date.now() + index, // Generate unique ID for form
+        product: food.productId, // Map productId to product
+        quantity: food.quantity
+      })) || [];
+      
+      console.log("Transformed items:", transformedItems);
+      
       setFormData({
         name: dealData.name || "",
         description: dealData.description || "",
-        image: dealData.image || "",
+        image: dealData.dealImage || "",
         basePrice: dealData.basePrice?.toString() || "",
-        discountPrice: dealData.discountPrice?.toString() || "",
-        category: dealData.category || "",
-        isActive: dealData.isActive || true,
-        items: dealData.items || [],
+        dealPrice: dealData.dealPrice?.toString() || "",
+        category: dealData.category?._id || dealData.category || "",
+        isActive: dealData.status === "Active" || dealData.isActive || true,
+        items: transformedItems,
       });
     }
   }, [type, location.state]);
 
+  // Fetch categories from API
+  const fetchCategories = async () => {
+    try {
+      const response = await foodCategoryList("", "");
+      if (response?.data?.status === "success") {
+        setCategories(response.data.data.categories || []);
+      }
+    } catch (error) {
+      console.error("Error fetching categories:", error);
+      enqueueSnackbar("Failed to load categories", { variant: "error" });
+    }
+  };
+
+  // Fetch foods from API
+  const fetchFoods = async () => {
+    try {
+      const response = await foodList();
+      if (response?.data?.status === "success") {
+        const foodsData = response.data.data.foods || [];
+        console.log("Fetched foods:", foodsData);
+        setFoods(foodsData);
+      }
+    } catch (error) {
+      console.error("Error fetching foods:", error);
+      enqueueSnackbar("Failed to load foods", { variant: "error" });
+    }
+  };
+
   const handleInputChange = (field) => (event) => {
     setFormData((prev) => ({ ...prev, [field]: event.target.value }));
-    // Clear error when user starts typing
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: "" }));
     }
@@ -83,9 +120,18 @@ const AddEditDeals = () => {
   const handleImageUpload = (event) => {
     const file = event.target.files[0];
     if (file) {
+      const validationError = validateImageFile(file);
+      if (validationError) {
+        setErrors((prev) => ({ ...prev, image: validationError }));
+        return;
+      }
+
       const reader = new FileReader();
       reader.onload = () => {
         setFormData((prev) => ({ ...prev, image: reader.result }));
+        if (errors.image) {
+          setErrors((prev) => ({ ...prev, image: "" }));
+        }
       };
       reader.readAsDataURL(file);
     }
@@ -120,74 +166,57 @@ const AddEditDeals = () => {
   };
 
   const validateForm = () => {
-    const newErrors = {};
-
-    if (!formData.name.trim()) {
-      newErrors.name = "Deal name is required";
-    }
-
-    if (!formData.description.trim()) {
-      newErrors.description = "Description is required";
-    }
-
-    if (!formData.basePrice || parseFloat(formData.basePrice) <= 0) {
-      newErrors.basePrice = "Valid base price is required";
-    }
-
-    if (!formData.discountPrice || parseFloat(formData.discountPrice) <= 0) {
-      newErrors.discountPrice = "Valid discount price is required";
-    }
-
-    if (parseFloat(formData.discountPrice) >= parseFloat(formData.basePrice)) {
-      newErrors.discountPrice = "Discount price must be less than base price";
-    }
-
-    if (!formData.category) {
-      newErrors.category = "Category is required";
-    }
-
-    if (formData.items.length === 0) {
-      newErrors.items = "At least one item is required in the deal";
-    }
-
-    // Validate each item
-    formData.items.forEach((item, index) => {
-      if (!item.product) {
-        newErrors[`item_${index}_product`] = "Product is required";
-      }
-      if (!item.quantity || item.quantity <= 0) {
-        newErrors[`item_${index}_quantity`] = "Valid quantity is required";
-      }
-    });
-
+    const newErrors = validateDealForm(formData);
+    console.log("Form Data:", formData);
+    console.log("Validation Errors:", newErrors);
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = async () => {
     if (!validateForm()) {
+      enqueueSnackbar("Please fix the validation errors", { variant: "error" });
       return;
     }
 
     setLoading(true);
     try {
-      // Simulate API call
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      const dealData = {
-        ...formData,
+      const payload = {
+        name: formData.name.trim(),
+        description: formData.description.trim(),
+        dealImage: formData.image,
         basePrice: parseFloat(formData.basePrice),
-        discountPrice: parseFloat(formData.discountPrice),
-        createdAt: type === "add" ? new Date().toISOString() : undefined,
-        updatedAt: new Date().toISOString(),
+        dealPrice: parseFloat(formData.dealPrice),   
+        category: formData.category,
+        isActive: formData.isActive,
+        foods: formData.items.map((item) => ({
+          productId: item.product?._id,
+          quantity: parseInt(item.quantity),
+        })),
       };
 
-      console.log("Deal Data:", dealData);
-      alert(`Deal ${type === "add" ? "created" : "updated"} successfully!`);
-      navigate("/deals");
+      let response;
+      if (type === "add") {
+        response = await dealsCreate(payload);
+      } else {
+        const dealId = location.state?.dealData?._id;
+        response = await dealsUpdate(dealId, payload);
+      }
+
+      if (response?.data?.status === "success") {
+        enqueueSnackbar(
+          `Deal ${type === "add" ? "created" : "updated"} successfully!`,
+          { variant: "success" }
+        );
+        navigate("/deals");
+      } else {
+        enqueueSnackbar(response?.data?.message || "Operation failed", {
+          variant: "error",
+        });
+      }
     } catch (error) {
       console.error("Error:", error);
-      alert("Something went wrong!");
+      enqueueSnackbar("Something went wrong!", { variant: "error" });
     } finally {
       setLoading(false);
     }
@@ -195,7 +224,7 @@ const AddEditDeals = () => {
 
   const calculateSavings = () => {
     const base = parseFloat(formData.basePrice) || 0;
-    const discount = parseFloat(formData.discountPrice) || 0;
+    const discount = parseFloat(formData.dealPrice) || 0;
     return base - discount;
   };
 
@@ -297,10 +326,10 @@ const AddEditDeals = () => {
                   showLabel="Deal Price (Rs.) *"
                   placeholder="Enter discounted price"
                   type="number"
-                  value={formData.discountPrice}
-                  onChange={handleInputChange("discountPrice")}
-                  error={!!errors.discountPrice}
-                  helperText={errors.discountPrice}
+                  value={formData.dealPrice}
+                  onChange={handleInputChange("dealPrice")}
+                  error={!!errors.dealPrice}
+                  helperText={errors.dealPrice}
                   fullWidth
                 />
               </Grid>
@@ -313,9 +342,9 @@ const AddEditDeals = () => {
                   helperText={errors.category}
                   fullWidth
                 >
-                  {categories.map((category) => (
-                    <MenuItem key={category} value={category}>
-                      {category}
+                  {categories?.map((category) => (
+                    <MenuItem key={category._id} value={category._id}>
+                      {category.name}
                     </MenuItem>
                   ))}
                 </CustomSelect>
@@ -339,7 +368,7 @@ const AddEditDeals = () => {
             </Grid>
 
             {/* Savings Display */}
-            {formData.basePrice && formData.discountPrice && (
+            {formData.basePrice && formData.dealPrice && (
               <Box
                 mt={2}
                 p={2}
@@ -456,11 +485,12 @@ const AddEditDeals = () => {
                       </Typography>
                       <CustomSelect
                         placeholder="Select Product *"
-                        value={item.product?.id || ""}
+                        value={item.product?._id || ""}
                         onChange={(e) => {
-                          const selectedProduct = FoodData.find(
-                            (food) => food.id.toString() === e.target.value
+                          const selectedProduct = foods.find(
+                            (food) => food._id.toString() === e.target.value
                           );
+                          console.log("Selected product:", selectedProduct);
                           updateDealItem(item.id, "product", selectedProduct);
                         }}
                         error={!!errors[`item_${index}_product`]}
@@ -468,41 +498,47 @@ const AddEditDeals = () => {
                         fullWidth
                       >
                         <MenuItem value="">Select a product</MenuItem>
-                        {FoodData.filter(
-                          (food) =>
-                            !formData.items.some(
-                              (existingItem) =>
-                                existingItem.id !== item.id &&
-                                existingItem.product?.id === food.id
-                            )
-                        ).map((food) => (
-                          <MenuItem key={food.id} value={food.id.toString()}>
-                            <Box
-                              display="flex"
-                              alignItems="center"
-                              gap={1}
-                              sx={{ width: "100%" }}
-                            >
-                              <Avatar
-                                src={food.image}
-                                sx={{ width: 24, height: 24, borderRadius: 1 }}
+                        {foods
+                          .filter(
+                            (food) =>
+                              !formData.items.some(
+                                (existingItem) =>
+                                  existingItem.id !== item.id &&
+                                  existingItem.product?._id === food._id
+                              )
+                          )
+                          .map((food) => (
+                            <MenuItem key={food._id} value={food._id.toString()}>
+                              <Box
+                                display="flex"
+                                alignItems="center"
+                                gap={1}
+                                sx={{ width: "100%" }}
                               >
-                                {food.name.charAt(0)}
-                              </Avatar>
-                              <Box>
-                                <Typography variant="body2" fontWeight="600">
-                                  {food.name}
-                                </Typography>
-                                <Typography
-                                  variant="caption"
-                                  color="text.secondary"
+                                <Avatar
+                                  src={food.imageUrl}
+                                  sx={{
+                                    width: 24,
+                                    height: 24,
+                                    borderRadius: 1,
+                                  }}
                                 >
-                                  Rs. {food.price} • {food.category}
-                                </Typography>
+                                  {food.name.charAt(0)}
+                                </Avatar>
+                                <Box>
+                                  <Typography variant="body2" fontWeight="600">
+                                    {food.name}
+                                  </Typography>
+                                  <Typography
+                                    variant="caption"
+                                    color="text.secondary"
+                                  >
+                                    Rs. {food.price} • {food.category.name}
+                                  </Typography>
+                                </Box>
                               </Box>
-                            </Box>
-                          </MenuItem>
-                        ))}
+                            </MenuItem>
+                          ))}
                       </CustomSelect>
                     </Grid>
 
@@ -620,9 +656,9 @@ const AddEditDeals = () => {
 
                 <Box display="flex" alignItems="center" gap={1} mb={1}>
                   <Typography variant="h6" color="error.main" fontWeight="600">
-                    Rs. {formData.discountPrice || "0"}
+                    Rs. {formData.dealPrice || "0"}
                   </Typography>
-                  {formData.basePrice && formData.discountPrice && (
+                  {formData.basePrice && formData.dealPrice && (
                     <Typography
                       variant="body2"
                       sx={{ textDecoration: "line-through" }}
@@ -633,7 +669,7 @@ const AddEditDeals = () => {
                   )}
                 </Box>
 
-                {formData.basePrice && formData.discountPrice && (
+                {formData.basePrice && formData.dealPrice && (
                   <Chip
                     label={`${calculateSavingsPercentage()}% OFF`}
                     color="success"
@@ -706,7 +742,7 @@ const AddEditDeals = () => {
                         color="success.main"
                         fontWeight="600"
                       >
-                        Rs. {formData.discountPrice || "0"}
+                        Rs. {formData.dealPrice || "0"}
                       </Typography>
                     </Box>
                   </>
