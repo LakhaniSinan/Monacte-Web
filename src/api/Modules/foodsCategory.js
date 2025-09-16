@@ -7,7 +7,7 @@ const foodCategoryUpdate = (id, payload) =>
   api(`${ENDPOINTS.foodCategoryUpdate}/${id}`, payload, "put");
 const foodCategoryDelete = (id) =>
   api(`${ENDPOINTS.foodCategoryDelete}/${id}`, {}, "delete");
-const foodCategoryList = (status, name) =>
+const foodCategoryList = (status = "", name = "") =>
   api(`${ENDPOINTS.foodCategoryList}?status=${status}&name=${name}`, {}, "get");
 
 const foodCategoryStatusChange = (id, status) =>

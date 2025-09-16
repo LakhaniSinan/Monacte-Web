@@ -352,7 +352,6 @@ const RegisterVendor = () => {
         {renderContactFields()}
         {renderBusinessFields()}
         {renderImageUpload("restaurantImage", "Restaurant Image", "restaurant")}
-        {renderImageUpload("licenseImage", "Business License", "license")}
         {renderSubmitButton()}
       </Grid>
     </Box>

@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Box, Paper, Typography, Container, Link } from "@mui/material";
+import { Box, Paper, Typography, Container, Link, CircularProgress } from "@mui/material";
 import { Mail, ArrowLeft } from "lucide-react";
 import TextInput from "../../components/textInput";
 import CustomButton from "../../components/customButton";
 import loanImage from "../../assets/loan-vector.jpg";
 import { AUTH_STYLES } from "./styles";
+import { adminForgotPassword } from "../../api/Modules/admin/adminFn";
+import { enqueueSnackbar } from "notistack";
 
 const ForgotPassword = () => {
   const [formData, setFormData] = useState({
@@ -13,13 +15,14 @@ const ForgotPassword = () => {
   });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
 
   const handleChange = (field) => (e) => {
     setFormData((prev) => ({ ...prev, [field]: e.target.value }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!formData.email) {
@@ -27,14 +30,40 @@ const ForgotPassword = () => {
       return;
     }
 
-    console.log("Password reset requested for:", formData.email);
-
-    setSuccess("Email verified! Please set your new password.");
+    setLoading(true);
     setError("");
+    setSuccess("");
 
-    setTimeout(() => {
-      navigate("/set-new-password", { state: { email: formData.email } });
-    }, 1500);
+    try {
+      const response = await adminForgotPassword({
+        email: formData.email,
+      });
+
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar(response?.data?.message || "OTP sent to your email successfully!", {
+          variant: "success",
+        });
+        setSuccess("OTP sent! Please check your email.");
+        
+        setTimeout(() => {
+          navigate("/otp-verification", { state: { email: formData.email } });
+        }, 1500);
+      } else {
+        enqueueSnackbar(response?.data?.message || "Failed to send OTP", {
+          variant: "error",
+        });
+        setError(response?.data?.message || "Failed to send OTP");
+      }
+    } catch (error) {
+      console.error("Forgot password error:", error);
+      const errorMessage = error?.response?.data?.message || "Something went wrong. Please try again.";
+      enqueueSnackbar(errorMessage, {
+        variant: "error",
+      });
+      setError(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleBackToLogin = () => {
@@ -95,13 +124,17 @@ const ForgotPassword = () => {
 
             {/* Submit Button */}
             <CustomButton
-              btnLabel="Send Reset Link"
+              btnLabel={loading ? "Sending OTP..." : "Send Reset Link"}
               handlePressBtn={handleSubmit}
               variant="authbutton"
               width="100%"
               height="50px"
               borderRadius={3}
               btnTextColor="#fff"
+              disabled={loading}
+              startIcon={
+                loading ? <CircularProgress size={20} color="inherit" /> : null
+              }
             />
           </Box>
         </Box>

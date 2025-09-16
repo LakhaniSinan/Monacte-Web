@@ -68,7 +68,7 @@ const AddEditFlavorDialog = ({ open, onClose, flavor, isEditMode, onSave }) => {
       setFormData({
         name: flavor.name || "",
         description: flavor.description || "",
-        category: flavor.category || "",
+        category: flavor.category?._id || flavor.category || "",
         status: flavor.status !== undefined ? flavor.status : true,
       });
     } else {
@@ -129,7 +129,7 @@ const AddEditFlavorDialog = ({ open, onClose, flavor, isEditMode, onSave }) => {
 
       let response;
       if (isEditMode) {
-        response = await foodFlavorUpdate(flavor.id, dataToSave);
+        response = await foodFlavorUpdate(flavor._id, dataToSave);
       } else {
         response = await foodFlavorCreate(dataToSave);
       }

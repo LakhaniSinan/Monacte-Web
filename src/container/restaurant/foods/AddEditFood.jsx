@@ -7,10 +7,6 @@ import {
   MenuItem,
   Avatar,
   Chip,
-  FormControl,
-  InputLabel,
-  Select as MuiSelect,
-  OutlinedInput,
   FormHelperText,
 } from "@mui/material";
 import Select from "react-select";
@@ -19,7 +15,6 @@ import { ArrowLeft, Upload, Star } from "lucide-react";
 import { useSnackbar } from "notistack";
 import TextInput from "../../../components/textInput";
 import CustomSelect from "../../../components/customSelect";
-import CustomSwitch from "../../../components/switch";
 import CustomButton from "../../../components/customButton";
 import { foodCreate, foodUpdate } from "../../../api/Modules/foodsFn";
 import { foodFlavorList } from "../../../api/Modules/foodsFlavor";
@@ -28,17 +23,17 @@ import { uploadToCloudinary } from "../../../api/Modules/claudinary";
 import {
   validateField,
   validateImageFile,
-  VALID_IMAGE_TYPES,
-  MAX_FILE_SIZE,
 } from "../../../utils/validationConstants";
 import useUserStore from "../../../zustand/useUserStore";
 
 const AddEditFood = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const id = location.state?.foodData?._id;
   const { type } = useParams();
   const { user } = useUserStore();
   const { enqueueSnackbar } = useSnackbar();
+  
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [categories, setCategories] = useState([]);
@@ -78,21 +73,19 @@ const AddEditFood = () => {
     flavors: { required: false, message: "Flavors are optional" },
   };
 
-  // Fetch categories and flavors on component mount
+  // Fetch categories and flavors
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Fetch categories
-        const categoryResponse = await foodCategoryList();
-        if (
-          categoryResponse?.status === 200 ||
-          categoryResponse?.status === 201
-        ) {
+        const [categoryResponse, flavorResponse] = await Promise.all([
+          foodCategoryList(),
+          foodFlavorList()
+        ]);
+
+        if (categoryResponse?.status === 200 || categoryResponse?.status === 201) {
           setCategories(categoryResponse.data.data.categories || []);
         }
 
-        // Fetch flavors
-        const flavorResponse = await foodFlavorList();
         if (flavorResponse?.status === 200 || flavorResponse?.status === 201) {
           setFlavors(flavorResponse.data.data.foodFlavors || []);
         }
@@ -104,16 +97,26 @@ const AddEditFood = () => {
     fetchData();
   }, []);
 
+  // Set form data for edit mode
   useEffect(() => {
     if (type === "edit" && location.state?.foodData) {
       const incoming = location.state.foodData;
+      
+      // Process flavors - convert array of objects to array of IDs
+      let processedFlavors = [];
+      const flavorsData = incoming?.foodFlavors || incoming?.flavors || [];
+      
+      if (Array.isArray(flavorsData)) {
+        processedFlavors = flavorsData.map(flavor => 
+          typeof flavor === 'string' ? flavor : flavor._id
+        );
+      }
+      
       setFormData({
         ...incoming,
-        flavors: Array.isArray(incoming?.flavors)
-          ? incoming.flavors
-          : incoming?.flavors
-          ? [incoming.flavors]
-          : [],
+        category: incoming?.category?._id || incoming?.category || "",
+        flavors: processedFlavors,
+        status: incoming?.isAvailable === true ? "Active" : "Inactive",
       });
     }
   }, [type, location.state]);
@@ -142,20 +145,14 @@ const AddEditFood = () => {
     const value = event.target.value;
     setFormData((prev) => ({ ...prev, [field]: value }));
 
-    // Clear error when user starts typing
     if (errors[field]) {
       setErrors((prev) => ({ ...prev, [field]: "" }));
     }
   };
 
-  const handleSwitchChange = (field) => (event) => {
-    setFormData((prev) => ({ ...prev, [field]: event.target.checked }));
-  };
-
   const handleImageUpload = (field) => async (event) => {
     const file = event.target.files[0];
     if (file) {
-      // Validate image file
       const validationError = validateImageFile(file);
       if (validationError) {
         enqueueSnackbar(validationError, { variant: "error" });
@@ -167,9 +164,7 @@ const AddEditFood = () => {
         const uploadResult = await uploadToCloudinary(file, "food-images");
         if (uploadResult.success) {
           setFormData((prev) => ({ ...prev, [field]: uploadResult.url }));
-          enqueueSnackbar("Image uploaded successfully!", {
-            variant: "success",
-          });
+          enqueueSnackbar("Image uploaded successfully!", { variant: "success" });
         } else {
           enqueueSnackbar("Failed to upload image", { variant: "error" });
         }
@@ -183,7 +178,6 @@ const AddEditFood = () => {
   };
 
   const handleSubmit = async () => {
-    // Validate form first
     if (!validateForm()) {
       enqueueSnackbar("Please fix the validation errors", { variant: "error" });
       return;
@@ -202,15 +196,9 @@ const AddEditFood = () => {
         isAvailable: formData.status === "Active",
       };
 
-      let response;
-      if (type === "add") {
-        response = await foodCreate(payload);
-      } else {
-        response = await foodUpdate({
-          ...payload,
-          id: location.state?.foodData?.id,
-        });
-      }
+      const response = type === "add" 
+        ? await foodCreate(payload)
+        : await foodUpdate(id, payload);
 
       if (response?.status === 200 || response?.status === 201) {
         enqueueSnackbar(
@@ -372,15 +360,21 @@ const AddEditFood = () => {
                     value: flavor._id,
                     label: flavor.name,
                   }))}
-                  value={formData.flavors.map((flavorId) => {
-                    const flavor = flavors.find((f) => f._id === flavorId);
-                    return flavor ? {
-                      value: flavor._id,
-                      label: flavor.name,
-                    } : null;
-                  }).filter(Boolean)}
+                  value={formData.flavors
+                    .map((flavorId) => {
+                      const flavor = flavors.find((f) => f._id === flavorId);
+                      return flavor
+                        ? {
+                            value: flavor._id,
+                            label: flavor.name,
+                          }
+                        : null;
+                    })
+                    .filter(Boolean)}
                   onChange={(selectedOptions) => {
-                    const selectedValues = selectedOptions ? selectedOptions.map(option => option.value) : [];
+                    const selectedValues = selectedOptions
+                      ? selectedOptions.map((option) => option.value)
+                      : [];
                     setFormData((prev) => ({
                       ...prev,
                       flavors: selectedValues,
@@ -560,7 +554,9 @@ const AddEditFood = () => {
                     </Typography>
                     <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
                       {formData.flavors.map((flavorId) => {
-                        const selected = flavors.find((f) => f._id === flavorId);
+                        const selected = flavors.find(
+                          (f) => f._id === flavorId
+                        );
                         return (
                           <Chip
                             key={flavorId}

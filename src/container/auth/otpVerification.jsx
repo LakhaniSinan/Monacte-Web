@@ -1,10 +1,12 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Box, Paper, Typography, Container, Link, TextField } from "@mui/material";
+import { Box, Paper, Typography, Container, Link, TextField, CircularProgress } from "@mui/material";
 import { Mail, ArrowLeft } from "lucide-react";
 import CustomButton from "../../components/customButton";
 import loanImage from "../../assets/loan-vector.jpg";
 import { AUTH_STYLES } from "./styles";
+import { adminForgotPassword } from "../../api/Modules/admin/adminFn";
+import { enqueueSnackbar } from "notistack";
 
 const OTPVerification = () => {
   const [otp, setOtp] = useState(["", "", "", "", "", ""]);
@@ -48,11 +50,30 @@ const OTPVerification = () => {
     navigate("/set-new-password", { state: { email, otp: otpString } });
   };
 
-  const handleResendOTP = () => {
-    console.log("Resending OTP to:", email);
-    setOtp(["", "", "", "", "", ""]);
-    setError("");
-    inputRefs.current[0]?.focus();
+  const handleResendOTP = async () => {
+    try {
+      const response = await adminForgotPassword({
+        email: email,
+      });
+
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar("OTP resent successfully!", {
+          variant: "success",
+        });
+        setOtp(["", "", "", "", "", ""]);
+        setError("");
+        inputRefs.current[0]?.focus();
+      } else {
+        enqueueSnackbar(response?.data?.message || "Failed to resend OTP", {
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("Resend OTP error:", error);
+      enqueueSnackbar(error?.response?.data?.message || "Failed to resend OTP", {
+        variant: "error",
+      });
+    }
   };
 
   return (

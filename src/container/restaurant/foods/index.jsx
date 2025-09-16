@@ -6,7 +6,11 @@ import { useSnackbar } from "notistack";
 import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
 import { useNavigate } from "react-router-dom";
-import { foodList, foodDelete } from "../../../api/Modules/foodsFn";
+import {
+  foodList,
+  foodDelete,
+  foodStatusUpdate,
+} from "../../../api/Modules/foodsFn";
 import useUserStore from "../../../zustand/useUserStore";
 
 const FoodManagement = () => {
@@ -74,14 +78,15 @@ const FoodManagement = () => {
   const handleDelete = async (food) => {
     if (window.confirm("Are you sure you want to delete this food item?")) {
       try {
-        const response = await foodDelete(food.id);
+        const response = await foodDelete(food._id);
         if (response?.status === 200 || response?.status === 201) {
           setFoodsData((prevFoods) =>
-            prevFoods.filter((f) => f.id !== food.id)
+            prevFoods.filter((f) => f._id !== food._id)
           );
           enqueueSnackbar("Food item deleted successfully!", {
             variant: "success",
           });
+          fetchFoods();
         } else {
           enqueueSnackbar("Failed to delete food item", { variant: "error" });
         }
@@ -93,10 +98,27 @@ const FoodManagement = () => {
   };
 
   // Status change handler
-  const handleStatusChange = (food, newStatus) => {
-    setFoodsData((prevFoods) =>
-      prevFoods.map((f) => (f.id === food.id ? { ...f, status: newStatus } : f))
-    );
+  const handleStatusChange = async (food, newStatus) => {
+    try {
+      const response = await foodStatusUpdate(food._id, { status: newStatus });
+      if (response?.status === 200 || response?.status === 201) {
+        setFoodsData((prevFoods) =>
+          prevFoods.map((f) =>
+            f._id === food._id ? { ...f, status: newStatus } : f
+          )
+        );
+        enqueueSnackbar(`Food status updated to ${newStatus}`, {
+          variant: "success",
+        });
+        fetchFoods();
+      } else {
+        enqueueSnackbar("Failed to update food status", { variant: "error" });
+        console.error("Failed to update food status:", response?.data?.message);
+      }
+    } catch (error) {
+      console.error("Error updating food status:", error);
+      enqueueSnackbar("Error updating food status", { variant: "error" });
+    }
   };
 
   const handleAddNew = () => {

@@ -23,6 +23,7 @@ const ENDPOINTS = {
   foodUpdate: "update-food",
   foodDelete: "delete-food",
   foodList: "restaurant/my-foods",
+  foodStatusUpdate: "update-food-status",
 
   //food category endpoints
 
@@ -50,6 +51,18 @@ const ENDPOINTS = {
   dealsCreate: "create-deal",
   dealsUpdate: "update-deal",
   dealsDelete: "delete-deal",
+
+  //admin endpoints
+  adminLogin: "admin-login",
+  adminForgotPassword: "admin-forgot-password",
+  adminResetPassword: "admin-reset-password",
+
+  //promo code endpoints
+  promoCodeCreate: "create-promo-code",
+  promoCodeList: "get-all-promo-codes",
+  promoCodeDetail: "get-promo-code-by-id",
+  promoCodeUpdate: "update-promo-code",
+  promoCodeDelete: "delete-promo-code",
 
 };
 

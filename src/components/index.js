@@ -9,6 +9,7 @@ export { default as RestaurantEarningsChart } from './charts/RestaurantEarningsC
 export { default as CustomButton } from './customButton';
 export { default as CustomInputLabel } from './customInputLabel';
 export { default as CustomSelect } from './customSelect';
+export { default as CustomDateCalendar } from './dateCalendar';
 export { default as DynamicTable } from './dynamicTable';
 export { default as GooglePlacesInput } from './googlePlacesInput';
 

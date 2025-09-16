@@ -7,7 +7,7 @@ const foodFlavorUpdate = (id, payload) =>
   api(`${ENDPOINTS.foodFlavorUpdate}/${id}`, payload, "put");
 const foodFlavorDelete = (id) =>
   api(`${ENDPOINTS.foodFlavorDelete}/${id}`, {}, "delete");
-const foodFlavorList = (status, name) =>
+const foodFlavorList = (status = "", name = "") =>
   api(`${ENDPOINTS.foodFlavorList}?status=${status}&name=${name}`, {}, "get");
 const foodFlavorStatusChange = (id, payload) =>
   api(`${ENDPOINTS.foodFlavorStatusChange}/${id}`, payload, "put");

@@ -1,11 +1,13 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Box, Paper, Typography, Container, Link } from "@mui/material";
+import { Box, Paper, Typography, Container, Link, CircularProgress } from "@mui/material";
 import { Lock, Eye, EyeOff, ArrowLeft } from "lucide-react";
 import TextInput from "../../components/textInput";
 import CustomButton from "../../components/customButton";
 import loanImage from "../../assets/loan-vector.jpg";
 import { AUTH_STYLES } from "./styles";
+import { adminResetPassword } from "../../api/Modules/admin/adminFn";
+import { enqueueSnackbar } from "notistack";
 
 const SetNewPassword = () => {
   const [formData, setFormData] = useState({
@@ -17,12 +19,15 @@ const SetNewPassword = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
   useEffect(() => {
-    if (location.state?.email) {
+    if (location.state?.email && location.state?.otp) {
       setEmail(location.state.email);
+      setOtp(location.state.otp);
     } else {
       navigate("/forgot-password");
     }
@@ -44,7 +49,7 @@ const SetNewPassword = () => {
     return requirements;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
 
     if (!formData.newPassword || !formData.confirmPassword) {
@@ -66,14 +71,42 @@ const SetNewPassword = () => {
       return;
     }
 
-    console.log("Password reset for:", email);
-
-    setSuccess("Password successfully reset! Redirecting to login...");
+    setLoading(true);
     setError("");
+    setSuccess("");
 
-    setTimeout(() => {
-      navigate("/login");
-    }, 2000);
+    try {
+      const response = await adminResetPassword({
+        email: email,
+        otp: otp,
+        newPassword: formData.newPassword,
+      });
+
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar(response?.data?.message || "Password reset successfully!", {
+          variant: "success",
+        });
+        setSuccess("Password successfully reset! Redirecting to login...");
+        
+        setTimeout(() => {
+          navigate("/login");
+        }, 2000);
+      } else {
+        enqueueSnackbar(response?.data?.message || "Failed to reset password", {
+          variant: "error",
+        });
+        setError(response?.data?.message || "Failed to reset password");
+      }
+    } catch (error) {
+      console.error("Password reset error:", error);
+      const errorMessage = error?.response?.data?.message || "Something went wrong. Please try again.";
+      enqueueSnackbar(errorMessage, {
+        variant: "error",
+      });
+      setError(errorMessage);
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleBackToForgotPassword = () => {
@@ -165,13 +198,17 @@ const SetNewPassword = () => {
 
             {/* Submit Button */}
             <CustomButton
-              btnLabel="Reset Password"
+              btnLabel={loading ? "Resetting Password..." : "Reset Password"}
               handlePressBtn={handleSubmit}
               variant="authbutton"
               width="100%"
               height="50px"
               borderRadius={3}
               btnTextColor="#fff"
+              disabled={loading}
+              startIcon={
+                loading ? <CircularProgress size={20} color="inherit" /> : null
+              }
             />
           </Box>
         </Box>

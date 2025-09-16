@@ -11,6 +11,7 @@ import {
   Card,
   CardContent,
   Divider,
+  CircularProgress,
 } from "@mui/material";
 import { useNavigate, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Upload, Plus, X } from "lucide-react";
@@ -25,6 +26,7 @@ import {
   validateImageFile,
 } from "../../../utils/validationConstants";
 import { useSnackbar } from "notistack";
+import { useCloudinaryUpload } from "../../../utils/cloudinaryUtils";
 
 const AddEditDeals = () => {
   const navigate = useNavigate();
@@ -34,6 +36,13 @@ const AddEditDeals = () => {
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState([]);
   const [foods, setFoods] = useState([]);
+
+  // Use Cloudinary upload hook
+  const cloudinaryUpload = useCloudinaryUpload({
+    folder: "deals",
+    autoUpload: true,
+    showNotifications: true,
+  });
 
   const [formData, setFormData] = useState({
     name: "",
@@ -79,6 +88,13 @@ const AddEditDeals = () => {
         isActive: dealData.status === "Active" || dealData.isActive || true,
         items: transformedItems,
       });
+
+      // Set existing image URL in Cloudinary hook
+      if (dealData.dealImage) {
+        cloudinaryUpload.setInitialUrls({
+          dealImage: dealData.dealImage,
+        });
+      }
     }
   }, [type, location.state]);
 
@@ -117,24 +133,22 @@ const AddEditDeals = () => {
     }
   };
 
-  const handleImageUpload = (event) => {
+  const handleImageUpload = async (event) => {
     const file = event.target.files[0];
     if (file) {
-      const validationError = validateImageFile(file);
-      if (validationError) {
-        setErrors((prev) => ({ ...prev, image: validationError }));
-        return;
+      // Use Cloudinary upload
+      await cloudinaryUpload.handleFileChange(event, "dealImage", "deals");
+      
+      // Clear any existing image errors
+      if (errors.image) {
+        setErrors((prev) => ({ ...prev, image: "" }));
       }
-
-      const reader = new FileReader();
-      reader.onload = () => {
-        setFormData((prev) => ({ ...prev, image: reader.result }));
-        if (errors.image) {
-          setErrors((prev) => ({ ...prev, image: "" }));
-        }
-      };
-      reader.readAsDataURL(file);
     }
+  };
+
+  const removeImage = () => {
+    cloudinaryUpload.removeFile("dealImage");
+    setFormData((prev) => ({ ...prev, image: "" }));
   };
 
   const addItemToDeal = () => {
@@ -184,7 +198,7 @@ const AddEditDeals = () => {
       const payload = {
         name: formData.name.trim(),
         description: formData.description.trim(),
-        dealImage: formData.image,
+        dealImage: cloudinaryUpload.urls.dealImage || formData.image,
         basePrice: parseFloat(formData.basePrice),
         dealPrice: parseFloat(formData.dealPrice),   
         category: formData.category,
@@ -578,6 +592,8 @@ const AddEditDeals = () => {
             <Typography variant="h6" fontWeight="600" mb={2}>
               Deal Image
             </Typography>
+            
+            {/* Image Upload Area */}
             <Box
               sx={{
                 border: "2px dashed #bbb",
@@ -585,6 +601,7 @@ const AddEditDeals = () => {
                 p: 3,
                 textAlign: "center",
                 cursor: "pointer",
+                position: "relative",
                 "&:hover": {
                   borderColor: "#1F3C88",
                   background: "#f1f5ff",
@@ -592,20 +609,84 @@ const AddEditDeals = () => {
               }}
               onClick={() => document.getElementById("deal-image").click()}
             >
-              {formData.image ? (
-                <Avatar
-                  src={formData.image}
-                  sx={{ width: 120, height: 120, mx: "auto" }}
-                />
-              ) : (
-                <>
-                  <Upload size={36} color="#666" />
-                  <Typography mt={1} color="text.secondary">
-                    Click to upload deal image
-                  </Typography>
-                </>
-              )}
+              {(() => {
+                const fileInfo = cloudinaryUpload.getFileInfo("dealImage");
+                const imageUrl = fileInfo.url || fileInfo.preview || formData.image;
+                const isUploading = fileInfo.uploading;
+                const hasError = fileInfo.error;
+
+                if (isUploading) {
+                  return (
+                    <Box>
+                      <CircularProgress size={40} sx={{ mb: 1 }} />
+                      <Typography variant="body2" color="primary">
+                        Uploading image...
+                      </Typography>
+                    </Box>
+                  );
+                }
+
+                if (hasError) {
+                  return (
+                    <Box>
+                      <Typography variant="body2" color="error" mb={1}>
+                        Upload failed: {hasError}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        Click to try again
+                      </Typography>
+                    </Box>
+                  );
+                }
+
+                if (imageUrl) {
+                  return (
+                    <Box position="relative">
+                      <Avatar
+                        src={imageUrl}
+                        sx={{ width: 120, height: 120, mx: "auto" }}
+                      />
+                      <IconButton
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeImage();
+                        }}
+                        sx={{
+                          position: "absolute",
+                          top: 0,
+                          right: 0,
+                          backgroundColor: "error.main",
+                          color: "white",
+                          "&:hover": {
+                            backgroundColor: "error.dark",
+                          },
+                        }}
+                        size="small"
+                      >
+                        <X size={16} />
+                      </IconButton>
+                    </Box>
+                  );
+                }
+
+                return (
+                  <>
+                    <Upload size={36} color="#666" />
+                    <Typography mt={1} color="text.secondary">
+                      Click to upload deal image
+                    </Typography>
+                  </>
+                );
+              })()}
             </Box>
+
+            {/* Error Display */}
+            {cloudinaryUpload.errors.dealImage && (
+              <Typography color="error" variant="body2" mt={1}>
+                {cloudinaryUpload.errors.dealImage}
+              </Typography>
+            )}
+
             <input
               id="deal-image"
               type="file"
@@ -638,13 +719,17 @@ const AddEditDeals = () => {
                 border: "1px solid #eee",
               }}
             >
-              {formData.image && (
-                <img
-                  src={formData.image}
-                  alt="deal preview"
-                  style={{ width: "100%", height: 150, objectFit: "cover" }}
-                />
-              )}
+              {(() => {
+                const fileInfo = cloudinaryUpload.getFileInfo("dealImage");
+                const imageUrl = fileInfo.url || fileInfo.preview || formData.image;
+                return imageUrl && (
+                  <img
+                    src={imageUrl}
+                    alt="deal preview"
+                    style={{ width: "100%", height: 150, objectFit: "cover" }}
+                  />
+                );
+              })()}
 
               <Box p={2}>
                 <Typography variant="h6" fontWeight="600">

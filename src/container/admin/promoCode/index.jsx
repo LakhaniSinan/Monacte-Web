@@ -3,83 +3,26 @@ import DynamicTable from "../../../components/dynamicTable";
 import AddEditPromoDialog from "./addEditPromoDialog";
 import { useState, useEffect } from "react";
 import { Search, Plus } from "lucide-react";
+import { useSnackbar } from "notistack";
 import CustomSelect from "../../../components/customSelect";
 import TextInput from "../../../components/textInput";
 import CustomButton from "../../../components/customButton";
-
-// Promo code data structure - matching database model
-export const promoCodes = [
-  {
-    id: "1",
-    code: "WELCOME50",
-    discountType: "percentage",
-    discountValue: 50,
-    maxDiscount: 200,
-    expiryDate: "2024-12-31",
-    usageLimit: 1000,
-    usedCount: 245,
-    isActive: true,
-    createdAt: "2024-01-15T00:00:00.000Z",
-    updatedAt: "2024-01-15T00:00:00.000Z",
-  },
-  {
-    id: "2",
-    code: "FLAT100",
-    discountType: "fixed",
-    discountValue: 100,
-    maxDiscount: 100,
-    expiryDate: "2024-06-30",
-    usageLimit: 500,
-    usedCount: 89,
-    isActive: true,
-    createdAt: "2024-02-01T00:00:00.000Z",
-    updatedAt: "2024-02-01T00:00:00.000Z",
-  },
-  {
-    id: "3",
-    code: "STUDENT20",
-    discountType: "percentage",
-    discountValue: 20,
-    maxDiscount: 150,
-    expiryDate: "2024-08-31",
-    usageLimit: 2000,
-    usedCount: 456,
-    isActive: true,
-    createdAt: "2024-01-15T00:00:00.000Z",
-    updatedAt: "2024-01-15T00:00:00.000Z",
-  },
-  {
-    id: "4",
-    code: "SUMMER30",
-    discountType: "percentage",
-    discountValue: 30,
-    maxDiscount: 300,
-    expiryDate: "2024-08-31",
-    usageLimit: 800,
-    usedCount: 234,
-    isActive: false,
-    createdAt: "2024-04-25T00:00:00.000Z",
-    updatedAt: "2024-04-25T00:00:00.000Z",
-  },
-  {
-    id: "5",
-    code: "FIRSTRIDE",
-    discountType: "fixed",
-    discountValue: 200,
-    maxDiscount: 200,
-    expiryDate: "2024-12-31",
-    usageLimit: 1500,
-    usedCount: 1245,
-    isActive: true,
-    createdAt: "2024-01-01T00:00:00.000Z",
-    updatedAt: "2024-01-01T00:00:00.000Z",
-  },
-];
+import useDebounce from "../../../utils/useDebounce";
+import {
+  createPromoCode,
+  getAllPromos,
+  getPromoById,
+  updatePromo,
+  deletePromo,
+} from "../../../api/Modules/admin/promoCodeFn";
 
 const PromoCodeManagement = () => {
+  const { enqueueSnackbar } = useSnackbar();
+  
   // State for promo data
-  const [promoData, setPromoData] = useState(promoCodes);
-  const [filteredData, setFilteredData] = useState(promoCodes);
+  const [promoData, setPromoData] = useState([]);
+  const [filteredData, setFilteredData] = useState([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   // State for add/edit dialog
   const [addEditDialogOpen, setAddEditDialogOpen] = useState(false);
@@ -91,30 +34,58 @@ const PromoCodeManagement = () => {
   const [statusFilter, setStatusFilter] = useState("");
   const [typeFilter, setTypeFilter] = useState("");
 
-  // Filter and search logic
+  // Debounced search query
+  const debouncedSearchQuery = useDebounce(searchQuery, 500);
+
+  // Fetch promos from API
+  const fetchPromos = async (searchCode = "", status = "", type = "") => {
+    setIsLoading(true);
+    try {
+      const response = await getAllPromos();
+      if (response?.status === 200 || response?.status === 201) {
+        let promos = response.data.data.promos || response.data.data || [];
+        
+        // Apply client-side filtering if needed
+        if (searchCode) {
+          promos = promos.filter((promo) =>
+            promo.code.toLowerCase().includes(searchCode.toLowerCase())
+          );
+        }
+        
+        if (status) {
+          const isActive = status === "Active";
+          promos = promos.filter((promo) => promo.isActive === isActive);
+        }
+        
+        if (type) {
+          promos = promos.filter((promo) => promo.discountType === type);
+        }
+        
+        setPromoData(promos);
+        setFilteredData(promos);
+      } else {
+        enqueueSnackbar(
+          response?.data?.message || "Failed to fetch promo codes",
+          { variant: "error" }
+        );
+      }
+    } catch (error) {
+      console.error("Error fetching promo codes:", error);
+      enqueueSnackbar("Error fetching promo codes", { variant: "error" });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Initial load and search effect
   useEffect(() => {
-    let filtered = promoData;
+    fetchPromos(debouncedSearchQuery, statusFilter, typeFilter);
+  }, [debouncedSearchQuery, statusFilter, typeFilter]);
 
-    // Apply search filter
-    if (searchQuery) {
-      filtered = filtered.filter((promo) =>
-        promo.code.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-
-    // Apply status filter
-    if (statusFilter) {
-      const isActive = statusFilter === "Active";
-      filtered = filtered.filter((promo) => promo.isActive === isActive);
-    }
-
-    // Apply type filter
-    if (typeFilter) {
-      filtered = filtered.filter((promo) => promo.discountType === typeFilter);
-    }
-
-    setFilteredData(filtered);
-  }, [promoData, searchQuery, statusFilter, typeFilter]);
+  // Set filtered data directly from API response
+  useEffect(() => {
+    setFilteredData(promoData);
+  }, [promoData]);
 
   // Search handler
   const handleSearch = (e) => {
@@ -190,52 +161,53 @@ const PromoCodeManagement = () => {
     setAddEditDialogOpen(true);
   };
 
-  const handleDelete = (promo) => {
+  const handleDelete = async (promo) => {
     if (
       window.confirm(
         `Are you sure you want to delete promo code "${promo.code}"?`
       )
     ) {
-      setPromoData((prev) => prev.filter((p) => p.id !== promo.id));
+      try {
+        const response = await deletePromo(promo._id);
+        if (response?.status === 200 || response?.status === 201) {
+          enqueueSnackbar("Promo code deleted successfully", { variant: "success" });
+          fetchPromos(debouncedSearchQuery, statusFilter, typeFilter);
+        } else {
+          enqueueSnackbar(
+            response?.data?.message || "Failed to delete promo code",
+            { variant: "error" }
+          );
+        }
+      } catch (error) {
+        console.error("Error deleting promo code:", error);
+        enqueueSnackbar("Error deleting promo code", { variant: "error" });
+      }
     }
   };
 
-  const handleStatusChange = (promoId, newStatus) => {
-    setPromoData((prev) =>
-      prev.map((promo) =>
-        promo.id === promoId
-          ? { ...promo, isActive: newStatus === "Active" }
-          : promo
-      )
-    );
+  const handleStatusChange = async (promo, newStatus) => {
+    try {
+      const response = await updatePromo(promo._id, {
+        isActive: newStatus === "Active",
+      });
+      if (response?.status === 200 || response?.status === 201) {
+        enqueueSnackbar("Status updated successfully", { variant: "success" });
+        fetchPromos(debouncedSearchQuery, statusFilter, typeFilter);
+      } else {
+        enqueueSnackbar(response?.data?.message || "Failed to update status", {
+          variant: "error",
+        });
+      }
+    } catch (error) {
+      console.error("Error updating status:", error);
+      enqueueSnackbar("Error updating status", { variant: "error" });
+    }
   };
 
-  // Handle save promo (add/edit)
-  const handleSavePromo = (promoDataToSave) => {
-    if (isEditMode) {
-      // Update existing promo
-      setPromoData((prev) =>
-        prev.map((promo) =>
-          promo.id === promoDataToSave.id
-            ? {
-                ...promo,
-                ...promoDataToSave,
-                updatedAt: new Date().toISOString(),
-              }
-            : promo
-        )
-      );
-    } else {
-      // Add new promo
-      const newPromo = {
-        ...promoDataToSave,
-        id: (Math.max(...promoData.map((p) => parseInt(p.id))) + 1).toString(),
-        usedCount: 0,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      setPromoData((prev) => [...prev, newPromo]);
-    }
+  // Handle save promo (add/edit) - this will be called from the dialog
+  const handleSavePromo = () => {
+    // Just refresh the list after save
+    fetchPromos(debouncedSearchQuery, statusFilter, typeFilter);
   };
 
   return (
@@ -309,7 +281,7 @@ const PromoCodeManagement = () => {
           tableData={filteredData}
           displayRows={displayRows}
           showPagination={true}
-          isLoading={false}
+          isLoading={isLoading}
           onEdit={handleEdit}
           onDelete={handleDelete}
           showDelete={true}

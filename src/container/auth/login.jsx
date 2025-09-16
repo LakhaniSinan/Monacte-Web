@@ -17,6 +17,7 @@ import { AUTH_STYLES } from "./styles";
 import logo from "../../assets/logo-app.png";
 import useUserStore from "../../zustand/useUserStore";
 import { restaurantLogin } from "../../api/Modules/vendorFn";
+import { adminLogin } from "../../api/Modules/admin/adminFn";
 import { enqueueSnackbar } from "notistack";
 
 const Login = () => {
@@ -47,17 +48,30 @@ const Login = () => {
     setError("");
 
     try {
-      const response = await restaurantLogin({
-        email: formData.email,
-        password: formData.password,
-      });
+      // Check if email contains "admin" to determine which API to call
+      const isAdminEmail = formData.email.toLowerCase().includes("admin");
+      
+      const response = isAdminEmail 
+        ? await adminLogin({
+            email: formData.email,
+            password: formData.password,
+          })
+        : await restaurantLogin({
+            email: formData.email,
+            password: formData.password,
+          });
 
       if (response?.status === 200 || response?.status === 201) {
-        // Save user data and token
-        const userData = {
-          ...response.data.data.restaurant,
-          role: "vendor",
-        };
+        // Save user data and token based on login type
+        const userData = isAdminEmail 
+          ? {
+              ...response.data.data.admin,
+              role: "admin",
+            }
+          : {
+              ...response.data.data.restaurant,
+              role: "vendor",
+            };
 
         localStorage.setItem("token", response.data.data.token);
         enqueueSnackbar(response?.data?.message, {
